@@ -1,0 +1,1280 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  /><title>今天 · Todo Things</title>
+  <style>
+    :root {
+      --bg: #fff;
+      --side: #f4f5f7;
+      --card: white;
+      --ink: #20242c;
+      --sub: #555e6c;
+      --line: #e1e5eb;
+      --hover: #f2f5f9;
+      --sel: #e3eeff;
+      --blue: #175bb5;
+      --on: white;
+      --red: #ac2835;
+      --purple: #6550a8;
+      --check: #707a89;
+      --gold: #885700;
+      --green: #166a50;
+      color-scheme: light;
+    }
+    .dark {
+      --bg: #191b20;
+      --side: #14161a;
+      --card: #25282f;
+      --ink: #f0f2f6;
+      --sub: #b5becc;
+      --line: #393e48;
+      --hover: #2a2e36;
+      --sel: #203955;
+      --blue: #90c4ff;
+      --on: #102036;
+      --red: #ffa1a8;
+      --purple: #c8b5ff;
+      --check: #929eaf;
+      --gold: #ffd16a;
+      --green: #83daba;
+      color-scheme: dark;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font:
+        500 1rem/1.5 "Avenir Next",
+        "PingFang SC",
+        "Noto Sans CJK SC",
+        sans-serif;
+      display: flex;
+      height: 100dvh;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      color: inherit;
+      border: none;
+      background: none;
+      padding: 0;
+    }
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      border-radius: 6px;
+      min-height: 32px;
+      padding: 0 8px;
+    }
+    button:hover,
+    .row:hover {
+      background: var(--hover);
+    }
+    :focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+    svg {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      vertical-align: middle;
+    }
+    aside {
+      background: var(--side);
+      width: 240px;
+      flex: none;
+      border-right: 1px solid var(--line);
+      padding: 24px 12px 12px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    nav button,
+    aside > button {
+      width: 100%;
+      justify-content: flex-start;
+      height: 34px;
+      gap: 10px;
+      font-size: 0.9375rem;
+      padding: 0 12px;
+      margin: 1px 0;
+    }
+    aside button:hover {
+      background: var(--line);
+    }
+    .active,
+    .selected {
+      background: var(--sel) !important;
+      color: var(--blue);
+      font-weight: 600;
+    }
+    small,
+    .muted,
+    footer,
+    .more {
+      color: var(--sub);
+      font-size: 0.8125rem;
+    }
+    small,
+    .push {
+      margin-left: auto;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--line);
+      margin: 19px 10px;
+    }
+    .flex,
+    header,
+    footer,
+    h1,
+    h2,
+    .row,
+    .tools {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .profile {
+      padding: 0 8px 25px;
+    }
+    .avatar {
+      background: linear-gradient(145deg, #70bcdd, #355abc);
+      color: white;
+      border-radius: 50%;
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+    }
+    .area {
+      font-weight: 600;
+    }
+    .child {
+      padding-left: 28px;
+    }
+    footer {
+      margin-top: auto;
+      padding: 32px 4px 0;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      overflow: auto;
+      padding: 56px 48px 100px;
+    }
+    article {
+      max-width: 760px;
+      margin: auto;
+    }
+    h1 {
+      font-size: 1.875rem;
+      line-height: 40px;
+      margin: 0;
+      letter-spacing: -0.03em;
+    }
+    h1 svg {
+      width: 34px;
+      height: 34px;
+    }
+    header {
+      margin-bottom: 28px;
+    }
+    header .muted {
+      font-size: 0.9375rem;
+      margin: 7px 0 0 4px;
+    }
+    h2 {
+      font-size: 1.125rem;
+      margin: 32px 0 10px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 8px;
+    }
+    .row {
+      min-height: 44px;
+      border-radius: 6px;
+      gap: 4px;
+      padding: 4px 0;
+    }
+    .box {
+      width: 32px;
+      flex: none;
+      padding: 0;
+    }
+    .box i {
+      width: 16px;
+      height: 16px;
+      border: 1.5px solid var(--check);
+      border-radius: 4px;
+      display: grid;
+      place-items: center;
+    }
+    .box:hover i {
+      border-color: var(--blue);
+    }
+    .checked i {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: var(--on);
+    }
+    .checked svg {
+      width: 14px;
+      height: 14px;
+    }
+    .name {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      cursor: default;
+    }
+    .meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--sub);
+      font-size: 0.8125rem;
+      flex-wrap: wrap;
+    }
+    .meta svg,
+    .tools svg {
+      width: 15px;
+      height: 15px;
+    }
+    .more {
+      opacity: 0;
+    }
+    .row:hover .more,
+    .row:focus-within .more {
+      opacity: 1;
+    }
+    .card {
+      margin: 10px -8px 14px;
+      padding: 10px 8px 8px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--card);
+      box-shadow: 0 4px 18px #1b273a17;
+      animation: appear 0.18s ease-out;
+    }
+    .card .flex {
+      gap: 4px;
+    }
+    .card input,
+    textarea {
+      min-width: 0;
+      flex: 1;
+      outline: none;
+    }
+    .title {
+      font-weight: 600;
+    }
+    .body {
+      padding: 0 12px 0 36px;
+    }
+    textarea {
+      display: block;
+      width: 100%;
+      resize: none;
+      font-size: 0.9375rem;
+      line-height: 24px;
+      margin: 4px 0 10px;
+      color: var(--sub);
+      field-sizing: content;
+      min-height: 28px;
+    }
+    .sub {
+      margin-left: -8px;
+      font-size: 0.9375rem;
+    }
+    .finished {
+      color: var(--sub);
+      text-decoration: line-through;
+    }
+    .tools {
+      border-top: 1px solid var(--line);
+      margin: 12px 0 0;
+      padding-top: 8px;
+      gap: 3px;
+      flex-wrap: wrap;
+      color: var(--sub);
+      font-size: 0.8125rem;
+    }
+    .tools button {
+      padding: 0 6px;
+    }
+    .link {
+      color: var(--blue);
+    }
+    .add {
+      margin: 10px 0;
+      color: var(--sub);
+      gap: 10px;
+      font-size: 0.9375rem;
+    }
+    .add:hover {
+      color: var(--blue);
+    }
+    .mobile {
+      display: none;
+    }
+    dialog {
+      color: inherit;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+      width: min(420px, 94vw);
+      box-shadow: 0 16px 60px #0002;
+      max-height: 80dvh;
+    }
+    dialog::backdrop {
+      background: #18233c30;
+    }
+    dialog button {
+      justify-content: flex-start;
+      width: 100%;
+      min-height: 40px;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    dialog input,
+    dialog select {
+      width: 100%;
+      padding: 9px;
+      background: var(--side);
+      border-radius: 6px;
+      margin: 6px 0 10px;
+    }
+    dialog .flex button {
+      width: auto;
+    }
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--ink);
+      color: var(--bg);
+      padding: 8px 16px;
+      border-radius: 10px;
+      white-space: nowrap;
+      z-index: 4;
+    }
+    #toast button:hover {
+      background: #8884;
+    }
+    .empty {
+      text-align: center;
+      padding: 80px 0;
+      color: var(--sub);
+    }
+    .empty svg {
+      width: 36px;
+      height: 36px;
+    }
+    .chip {
+      background: var(--side);
+      border-radius: 5px;
+      padding: 2px 7px;
+    }
+    .desc {
+      color: var(--sub);
+      font-size: 0.94rem;
+    }
+    #err {
+      color: var(--red);
+    }
+    @keyframes appear {
+      from {
+        opacity: 0.4;
+        transform: translateY(-3px);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation: none !important;
+      }
+    }
+    @media (max-width: 1023px) {
+      aside {
+        width: 208px;
+      }
+      main {
+        padding: 40px 32px 100px;
+      }
+    }
+    @media (max-width: 767px) {
+      aside {
+        display: none;
+        width: 100%;
+      }
+      .menu aside {
+        display: flex;
+      }
+      .menu main {
+        display: none;
+      }
+      main {
+        padding: env(safe-area-inset-top) 16px
+          calc(88px + env(safe-area-inset-bottom));
+      }
+      .mobile {
+        display: flex;
+      }
+      .bar {
+        height: 48px;
+        align-items: center;
+        margin: 0 -8px 16px;
+      }
+      .fab {
+        position: fixed;
+        bottom: calc(16px + env(safe-area-inset-bottom));
+        right: 20px;
+        background: var(--blue) !important;
+        color: var(--on);
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        box-shadow: 0 4px 16px #175bb542;
+      }
+      .fab svg {
+        width: 26px;
+        height: 26px;
+      }
+      body:has(.card) .fab,
+      .desktop {
+        display: none;
+      }
+      h1 {
+        font-size: 1.75rem;
+      }
+      header {
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+      }
+      header .muted {
+        font-size: 0.86rem;
+      }
+      button,
+      .box,
+      nav button {
+        min-height: 44px;
+      }
+      .box {
+        width: 44px;
+      }
+      .row {
+        gap: 0;
+      }
+      .row .name {
+        padding-block: 4px;
+      }
+      .name .meta {
+        font-weight: 400;
+      }
+      .box i {
+        width: 20px;
+        height: 20px;
+      }
+      .more {
+        opacity: 1;
+        width: 44px;
+        padding: 0;
+      }
+      .row {
+        font-size: 1.0625rem;
+      }
+      .body {
+        padding-left: 12px;
+        padding-right: 6px;
+      }
+      .body input,
+      textarea {
+        font-size: 16px;
+      }
+      .card {
+        margin-inline: -4px;
+        padding-inline: 4px;
+      }
+      .card .title {
+        font-size: 17px;
+      }
+      .meta {
+        font-size: 0.875rem;
+      }
+      .tools {
+        font-size: 0.875rem;
+      }
+      .tools button {
+        min-width: 44px;
+      }
+      .sub {
+        margin-left: 0;
+      }
+      dialog {
+        margin: auto 0 0;
+        width: 100%;
+        max-width: none;
+        border-radius: 18px 18px 0 0;
+        padding-bottom: calc(20px + env(safe-area-inset-bottom));
+      }
+      #toast {
+        bottom: 88px;
+      }
+      .row > .meta {
+        display: none;
+      }
+      .name .mobile {
+        margin-top: 2px;
+      }
+    }
+  </style>
+  <aside id="side"></aside>
+  <main id="main"></main>
+  <dialog id="pop"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <script>
+    const paths = {
+      inbox: "M3 14 6 5h12l3 9v5H3z M3 14h5l2 3h4l2-3h5",
+      sun: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5 M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0",
+      calendar: "M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2",
+      layers: "M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5",
+      archive: "M3 4h18v5H3zM5 9v11h14V9m-9 4h4",
+      book: "M5 4h14v16H5zM8 4v16m3-10 2 2 3-4",
+      trash: "M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7",
+      moon: "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
+      plus: "M5 12h14M12 5v14",
+      search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6",
+      flag: "M5 21V4q4-2 8 0t7 0v10q-3 2-7 0t-8 0",
+      folder: "M3 6h7l2 2h9v12H3z",
+      down: "M6 9l6 6 6-6",
+      right: "M9 6l6 6-6 6",
+      back: "M15 5l-7 7 7 7",
+      check: "M4 12l5 5L20 6",
+      more: "M4 12h.3m7.5 0h.3m7.5 0h.3",
+      close: "M6 6l12 12M6 18 18 6",
+      list: "M3 7l2 2 3-4m3 2h10M3 16l2 2 3-4m3 2h10",
+      tag: "M3 3h9l10 10-9 9L3 12zM8 8h.3",
+      reset: "M4 5v6h6M4 11a8 8 0 1 1 2 7",
+    };
+    const icon = (k, c = "currentColor") =>
+      `<svg aria-hidden="true" viewBox="0 0 24 24" fill="${k == "sun" ? "#ffc942" : "none"}" stroke="${c}" stroke-width="${k == "more" ? 3.6 : 1.9}" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[k]}"/></svg>`;
+    const esc = (s) =>
+      String(s ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    const btn = (a, l, k = "", cl = "", title = "") =>
+      `<button type="button" data-a="${a}" class="${cl}" ${title ? 'title="' + title + '" aria-label="' + title + '"' : ""}>${k ? icon(k) : ""}${l}</button>`;
+    const pages = [
+        "收件箱",
+        "今天",
+        "计划",
+        "随时",
+        "将来",
+        "日志",
+        "废纸篓",
+        "行前准备",
+        "家居整理",
+        "产品设计",
+        "阅读清单",
+      ],
+      icons = [
+        "inbox",
+        "sun",
+        "calendar",
+        "layers",
+        "archive",
+        "book",
+        "trash",
+      ],
+      colors = [
+        "#448be4",
+        "#efa91a",
+        "#df6074",
+        "#36a399",
+        "#bd8954",
+        "#46a272",
+        "#87909e",
+      ];
+    const day = (n = 0) => {
+      let d = new Date();
+      d.setDate(d.getDate() + n);
+      return [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, "0"),
+        String(d.getDate()).padStart(2, "0"),
+      ].join("-");
+    };
+    const dateText = (d) =>
+      d == day()
+        ? "今天"
+        : d == day(1)
+          ? "明天"
+          : new Date(d + "T12:00").toLocaleDateString("zh-CN", {
+              month: "short",
+              day: "numeric",
+            });
+    const seed = () =>
+      [
+        ["回复设计评审邮件", 9, 0, 0, "工作"],
+        ["整理本周用户访谈记录", 9, 0, null, "专注"],
+        ["取回洗好的外套", 0, 0],
+        [
+          "订去程机票",
+          7,
+          0,
+          3,
+          "出行",
+          "优先直飞，比较一下行李额度和落地时间。",
+          ["确认出发机场", "核对证件信息"],
+          "交通",
+        ],
+        ["给阳台的植物浇水", 8, 0],
+        ["读完《设计心理学》第三章", 10, 0, null, "阅读"],
+        ["整理旅行照片", 0],
+        ["预约牙齿检查", 0],
+        ["给咖啡机买滤纸", 0],
+        ["预订京都的住宿", 7, 2, 5, "出行", "", [], "住宿"],
+        ["确认旅行日期", 7, null, null, "", "", [], "交通"],
+        ["把旧书送去回收", 8, 1],
+        ["整理组件库", 9, 4],
+        ["挑选床头灯", 8, "later"],
+        ["重读《小王子》", 10, "later"],
+      ].map(
+        ([name, p, d, due, tag = "", note = "", list = [], group = ""], i) => ({
+          id: i + 1,
+          name,
+          p,
+          date: d === "later" ? d : d == null ? "" : day(d),
+          due: due == null ? "" : day(due),
+          tag,
+          note,
+          list: list.map((v, j) => [v, !j]),
+          group,
+          eve: i === 3 || i === 5,
+          state: i === 10 ? "done" : "",
+        }),
+      );
+    let tasks = seed(),
+      page = 1,
+      openId = 4,
+      sel = 0,
+      draft,
+      prev,
+      timer,
+      fold = {},
+      theme = matchMedia("(prefers-color-scheme:dark)").matches;
+    try {
+      tasks = JSON.parse(localStorage.todoDemo1) || tasks;
+      theme = JSON.parse(localStorage.demoDark ?? "null") ?? theme;
+    } catch {}
+    const get = (id) => tasks.find((t) => t.id == id) || draft;
+    const current = () => get(openId);
+    const save = () => {
+      try {
+        localStorage.todoDemo1 = JSON.stringify(tasks);
+        localStorage.demoDark = theme;
+        return true;
+      } catch {
+        document.querySelector("#err").textContent =
+          "未保存，请复制内容并检查浏览器存储权限。";
+        return false;
+      }
+    };
+    const today = (t) =>
+      (t.date && t.date <= day()) || (t.due && t.due <= day());
+    const visible = (t, p) =>
+      p === 6
+        ? t.state === "trash"
+        : p === 5
+          ? ["done", "cancel"].includes(t.state)
+          : !t.state &&
+            (p >= 7
+              ? t.p === p
+              : [
+                  !t.p && !t.date && !t.due && !t.any,
+                  today(t),
+                  (t.date && t.date != "later" && t.date > day()) ||
+                    t.due > day(),
+                  today(t) || (!t.date && (t.p || t.due || t.any)),
+                  t.date === "later" && !today(t),
+                ][p]);
+    const ring = (p) => {
+      let a = tasks.filter(
+          (t) => t.p === p && (!t.state || t.state === "done"),
+        ),
+        n = a.filter((t) => t.state).length;
+      return `<svg viewBox="0 0 20 20" aria-label="完成 ${n}/${a.length}"><circle cx="10" cy="10" r="8" fill="none" stroke="var(--check)" stroke-width="1.5"/><circle cx="10" cy="10" r="4" fill="none" stroke="var(--green)" stroke-width="7" pathLength="100" stroke-dasharray="${(100 * n) / (a.length || 1)} 100" transform="rotate(-90 10 10)"/></svg>`;
+    };
+    const mark = (p) => (p < 7 ? icon(icons[p], colors[p]) : ring(p));
+    function nav() {
+      let item = (p) => {
+        let count = tasks.filter((t) => visible(t, p)).length;
+        return btn(
+          "page:" + p,
+          mark(p) +
+            pages[p] +
+            (count && p < 2 ? "<small>" + count + "</small>" : ""),
+          "",
+          (page === p ? "active " : "") + (p >= 7 ? "child" : ""),
+        );
+      };
+      side.innerHTML =
+        '<div class="profile flex"><b class="avatar">C</b><b>Charles</b>' +
+        btn("search", "", "search", "push", "搜索任务") +
+        "</div><nav>" +
+        [0, 1, 2, 3, 4].map(item).join("") +
+        "<hr>" +
+        ["旅行", "生活", "工作", "个人"]
+          .map(
+            (x, i) =>
+              btn(
+                "fold:" + i,
+                x + icon(fold[i] ? "right" : "down"),
+                "folder",
+                "area",
+              ) + (fold[i] ? "" : item(7 + i)),
+          )
+          .join("") +
+        "<hr>" +
+        item(5) +
+        item(6) +
+        "</nav><footer>" +
+        btn("theme", theme ? "浅色模式" : "深色模式", theme ? "sun" : "moon") +
+        btn("reset", "", "reset", "push", "重置示例数据") +
+        "</footer>";
+    }
+    const box = (a, on = false) =>
+      btn(
+        a,
+        "<i>" + (on ? icon("check") : "") + "</i>",
+        "",
+        "box " + (on ? "checked" : ""),
+        on ? "恢复" : "完成",
+      );
+    const due = (t) =>
+      t.due
+        ? `<span style="color:var(--${t.due < day() ? "red" : t.due == day() ? "gold" : "sub"})">${icon("flag")} ${t.due < day() ? "已逾期" : dateText(t.due) + "截止"}</span>`
+        : "";
+    function row(t) {
+      let meta =
+        (t.tag ? '<span class="chip">' + esc(t.tag) + "</span>" : "") + due(t);
+      let context = t.p && page !== t.p ? pages[t.p] : "";
+      if (t.state)
+        context = { done: "已完成", cancel: "已取消", trash: "已删除" }[
+          t.state
+        ];
+      if (openId !== t.id)
+        return `<div class="row ${sel === t.id ? "selected" : ""}" data-id="${t.id}" tabindex="0">${t.state ? btn("restore:" + t.id, "", "reset", "box", "恢复") : box("done:" + t.id)}<div class="name">${esc(t.name)}${t.list.length ? ' <span class="muted">' + icon("list") + " " + t.list.filter((x) => x[1]).length + "/" + t.list.length + "</span>" : ""}<div class="meta">${context}</div><div class="meta mobile">${meta}</div></div><div class="meta desktop">${meta}</div>${btn("more:" + t.id, "", "more", "more", "更多操作")}</div>`;
+      return `<section class="card"><div class="flex">${box("done:" + t.id)}<input class="title" aria-label="任务标题" placeholder="新任务" data-field="name" value="${esc(t.name)}">${btn("more:" + t.id, "", "more", "", "更多操作")}</div><div class="body"><textarea aria-label="备注" data-field="note" placeholder="添加备注" rows="1">${esc(t.note)}</textarea>${t.list.map(([s, b], i) => '<div class="flex sub">' + box("toggle:" + i, b) + '<input aria-label="检查项" data-sub="' + i + '" class="' + (b ? "finished" : "") + '" value="' + esc(s) + '" placeholder="检查项">' + btn("cut:" + i, "", "close", "muted", "移除检查项") + "</div>").join("")}${btn("sub", "添加检查项", "plus", "muted")}<div class="flex meta">${btn("move:" + t.id, context || pages[t.p], "folder")}${btn("tag", esc(t.tag) || "标签", "tag", "push")}</div></div><div class="tools">${btn("date:" + t.id, t.date === "later" ? "将来" : t.date ? (t.eve && t.date === day() ? "今晚" : dateText(t.date)) : "计划", t.eve ? "moon" : "calendar", "link")}${btn("due:" + t.id, due(t) || "截止日期", t.due ? "" : "flag")}${btn("close", "收起", "check", "push link")}</div></section>`;
+    }
+    function render() {
+      document.documentElement.classList.toggle("dark", theme);
+      nav();
+      document.title = pages[page] + " · Todo Things";
+      let a = tasks.filter((t) => visible(t, page));
+      if (draft) a.push(draft);
+      let content = "",
+        section = (title, rows, ic = "") => {
+          if (rows.length)
+            content +=
+              (title ? "<h2>" + ic + esc(title) + "</h2>" : "") +
+              rows.map(row).join("");
+        };
+      if (page === 1) {
+        let eve = (t) => t.eve && t.date === day();
+        section(
+          "",
+          a.filter((t) => !eve(t)),
+        );
+        section("今晚", a.filter(eve), icon("moon", "var(--purple)"));
+      } else if (page === 2) {
+        let dates = [
+          ...new Set(
+            a
+              .flatMap((t) => [t.date, t.due])
+              .filter((d) => d > day() && d !== "later"),
+          ),
+        ].sort();
+        dates.forEach((d) =>
+          section(
+            dateText(d),
+            a.filter((t) => [t.date, t.due].includes(d)),
+          ),
+        );
+      } else if (page >= 7) {
+        section(
+          "",
+          a.filter((t) => !t.group),
+        );
+        [...new Set(a.map((t) => t.group).filter(Boolean))].forEach((g) =>
+          section(
+            g,
+            a.filter((t) => t.group === g),
+          ),
+        );
+      } else section("", a);
+      let add = page !== 5 && page !== 6 && page !== 2;
+      main.innerHTML =
+        '<div class="bar mobile">' +
+        btn("menu", "列表", "back", "link") +
+        btn("search", "", "search", "push", "搜索") +
+        btn("theme", "", theme ? "sun" : "moon", "", "切换主题") +
+        '</div><article><div id="err" role="alert"></div>' +
+        (page >= 7
+          ? '<p class="muted">' +
+            ["旅行", "生活", "工作", "个人"][page - 7] +
+            "　/　项目</p>"
+          : "") +
+        "<header><h1>" +
+        mark(page) +
+        pages[page] +
+        "</h1>" +
+        (page === 1
+          ? '<span class="muted">' +
+            new Date().toLocaleDateString("zh-CN", {
+              month: "long",
+              day: "numeric",
+              weekday: "long",
+            }) +
+            "</span>"
+          : "") +
+        btn("options", "", "more", "push", "列表选项") +
+        "</header>" +
+        (page === 7
+          ? '<p class="desc">京都之行 · 出发前确认好交通、住宿和随身物品。</p>'
+          : "") +
+        (content ||
+          '<div class="empty">' +
+            mark(page) +
+            "<p>" +
+            ([
+              "收件箱已清空",
+              "今天还没有安排",
+              "暂无未来安排",
+              "",
+              "",
+              "暂无历史记录",
+              "废纸篓为空",
+            ][page] || "这里还没有任务") +
+            "</p></div>") +
+        (add
+          ? btn("new", "新建任务", "plus", "add desktop") +
+            btn("new", "", "plus", "mobile fab", "新建任务")
+          : "") +
+        "</article>";
+    }
+    function finish() {
+      let t = current();
+      if (t && !t.name.trim()) {
+        if (draft && !t.note && !t.list.length) draft = null;
+        else {
+          document.querySelector("#err").textContent = "请先填写任务标题";
+          document.querySelector(".title").focus();
+          return false;
+        }
+      }
+      if (draft) {
+        tasks.push(draft);
+        draft = null;
+      }
+      if (!save()) return false;
+      openId = 0;
+      return true;
+    }
+    function show(msg, undo = false) {
+      clearTimeout(timer);
+      toast.innerHTML = msg + (undo ? btn("undo", "撤销") : "");
+      toast.hidden = false;
+      timer = setTimeout(() => (toast.hidden = true), 5500);
+    }
+    function change(t, fn, msg) {
+      if (!finish()) return;
+      prev = JSON.stringify(tasks);
+      fn(t);
+      if (!save()) {
+        tasks = JSON.parse(prev);
+        return;
+      }
+      render();
+      show(msg, true);
+    }
+    function modal(title, body) {
+      pop.innerHTML =
+        '<div class="flex"><b>' +
+        title +
+        "</b>" +
+        btn("dismiss", "", "close", "push", "关闭") +
+        "</div>" +
+        body;
+      pop.showModal();
+    }
+    function go(p) {
+      if (!finish()) return;
+      page = p;
+      sel = 0;
+      document.body.classList.remove("menu");
+      render();
+      main.scrollTop = 0;
+    }
+    function edit(id) {
+      if (!finish()) return;
+      openId = id;
+      sel = id;
+      render();
+      document.querySelector(".title")?.focus();
+    }
+    function search(s) {
+      document.querySelector("#results").innerHTML =
+        tasks
+          .filter(
+            (t) =>
+              !t.state &&
+              (t.name + t.note + t.tag).toLowerCase().includes(s.toLowerCase()),
+          )
+          .map((t) =>
+            btn(
+              "find:" + t.id,
+              esc(t.name) + "<small>" + pages[t.p] + "</small>",
+            ),
+          )
+          .join("") || "<p>没有匹配的任务</p>";
+    }
+    document.addEventListener("input", (e) => {
+      let x = e.target,
+        d = x.dataset,
+        t = current();
+      if (x.id === "query") return search(x.value);
+      if (d.field) {
+        t[d.field] = x.value;
+        if (!draft && t.name.trim()) save();
+      }
+      if (d.sub != null) {
+        t.list[d.sub][0] = x.value;
+        if (!draft) save();
+      }
+    });
+    document.addEventListener("click", (e) => {
+      let b = e.target.closest("[data-a]"),
+        r = e.target.closest(".row");
+      if (!b) {
+        if (r) {
+          let id = +r.dataset.id;
+          if (get(id).state) return;
+          if (innerWidth < 768 || e.detail >= 2) return edit(id);
+          if (!finish()) return;
+          sel = id;
+          if (document.querySelector(".card")) render();
+          document
+            .querySelectorAll(".row")
+            .forEach((el) =>
+              el.classList.toggle("selected", +el.dataset.id === id),
+            );
+          document.querySelector('[data-id="' + id + '"]')?.focus();
+        } else if (e.target === pop) pop.close();
+        else if (!e.target.closest(".card,dialog") && openId && finish())
+          render();
+        return;
+      }
+      let [a, n, v] = b.dataset.a.split(":"),
+        id = +n,
+        t = get(id),
+        o = current();
+      if (pop.open) pop.close();
+      switch (a) {
+        case "page":
+          go(id);
+          break;
+        case "menu":
+          if (finish()) {
+            render();
+            document.body.classList.add("menu");
+          }
+          break;
+        case "fold":
+          fold[id] = !fold[id];
+          nav();
+          break;
+        case "theme":
+          theme = !theme;
+          save();
+          render();
+          break;
+        case "new":
+          if (!finish()) return;
+          draft = {
+            id: Date.now(),
+            p: page >= 7 ? page : 0,
+            name: "",
+            note: "",
+            tag: "",
+            list: [],
+            date:
+              page === 1
+                ? day()
+                : page === 4
+                  ? "later"
+                  : page === 3
+                    ? "any"
+                    : "",
+            due: "",
+            group: "",
+          };
+          if (page === 3) {
+            draft.date = "";
+            draft.any = true;
+          }
+          openId = draft.id;
+          render();
+          document.querySelector(".title").focus();
+          break;
+        case "close":
+          if (finish()) render();
+          break;
+        case "done":
+        case "trash":
+        case "cancel":
+        case "restore":
+          change(
+            t,
+            (x) => {
+              if (a === "trash") x.old = x.state;
+              x.state =
+                a === "restore" ? (x.state === "trash" ? x.old : "") : a;
+            },
+            {
+              done: "已完成",
+              trash: "已移到废纸篓",
+              cancel: "已取消",
+              restore: "已恢复",
+            }[a],
+          );
+          break;
+        case "undo":
+          if (prev) {
+            if (draft) {
+              show("请先保存新任务");
+              return;
+            }
+            tasks = JSON.parse(prev);
+            prev = null;
+            openId = 0;
+            draft = null;
+            save();
+            render();
+            toast.hidden = true;
+          }
+          break;
+        case "toggle":
+        case "cut":
+        case "sub":
+          if (a === "toggle") o.list[id][1] = !o.list[id][1];
+          else if (a === "cut") o.list.splice(id, 1);
+          else o.list.push(["", false]);
+          if (!draft) save();
+          render();
+          if (a === "sub")
+            [...document.querySelectorAll("[data-sub]")].at(-1).focus();
+          break;
+        case "more":
+          modal(
+            "任务操作",
+            (t.state
+              ? btn("restore:" + id, "恢复", "reset")
+              : btn("date:" + id, "安排日期", "calendar") +
+                btn("move:" + id, "移动到项目", "folder") +
+                btn("cancel:" + id, "标记取消", "close")) +
+              (t.state !== "trash"
+                ? btn("trash:" + id, "移到废纸篓", "trash")
+                : ""),
+          );
+          break;
+        case "move":
+          modal(
+            "移动到项目",
+            [7, 8, 9, 10]
+              .map((p) => btn("target:" + id + ":" + p, ring(p) + pages[p]))
+              .join(""),
+          );
+          break;
+        case "target":
+          change(
+            t,
+            (x) => {
+              x.p = +v;
+              x.group = "";
+            },
+            "已移到" + pages[v],
+          );
+          break;
+        case "date":
+        case "due":
+          modal(
+            a === "date" ? "安排日期" : "截止日期",
+            (a === "date"
+              ? ["今天", "今晚", "明天", "随时", "将来"]
+                  .map((l, i) => btn("when:" + id + ":" + i, l))
+                  .join("")
+              : "") +
+              '<input aria-label="日期" id="picker" type="date" value="' +
+              (a === "date" ? t.date : t.due) +
+              '">' +
+              btn("pick:" + id + ":" + a, "应用日期", "check", "link") +
+              btn("clear:" + id + ":" + a, "清除日期"),
+          );
+          break;
+        case "when":
+          change(
+            t,
+            (x) => {
+              x.date = [day(), day(), day(1), "", "later"][+v];
+              x.eve = v === "1";
+              x.any = true;
+            },
+            "已更新计划",
+          );
+          break;
+        case "pick":
+        case "clear":
+          change(
+            t,
+            (x) => {
+              x[v] =
+                a === "clear" ? "" : document.querySelector("#picker").value;
+              if (v === "date") x.eve = false;
+            },
+            "已更新日期",
+          );
+          break;
+        case "tag":
+          modal(
+            "编辑标签",
+            '<input id="tagval" aria-label="标签" value="' +
+              esc(o.tag) +
+              '">' +
+              btn("settag", "保存", "check", "link"),
+          );
+          break;
+        case "settag":
+          o.tag = document.querySelector("#tagval").value;
+          save();
+          render();
+          break;
+        case "options":
+          modal(
+            pages[page],
+            btn("search", "搜索任务", "search") +
+              btn("theme", "切换主题", "moon") +
+              btn("reset", "重置示例数据", "reset"),
+          );
+          break;
+        case "search":
+          modal(
+            "搜索任务",
+            '<input id="query" placeholder="搜索标题、备注或标签"><div id="results"></div>',
+          );
+          search("");
+          document.querySelector("#query").focus();
+          break;
+        case "find":
+          if (!finish()) return;
+          go(
+            t.p ||
+              (today(t)
+                ? 1
+                : t.date === "later"
+                  ? 4
+                  : t.date
+                    ? 2
+                    : t.any || t.due
+                      ? 3
+                      : 0),
+          );
+          edit(id);
+          break;
+        case "reset":
+          modal(
+            "重置示例数据？",
+            "<p>当前原型里的修改将被清除。</p>" +
+              btn("dismiss", "取消") +
+              btn("confirm", "确认重置"),
+          );
+          break;
+        case "confirm":
+          tasks = seed();
+          draft = null;
+          prev = null;
+          openId = 4;
+          page = 1;
+          save();
+          render();
+          break;
+      }
+    });
+    document.addEventListener("dblclick", (e) => {
+      let r = e.target.closest(".row");
+      if (r && !get(+r.dataset.id).state) edit(+r.dataset.id);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.isComposing || pop.open) return;
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key === "z" &&
+        !e.target.matches("input,textarea") &&
+        !toast.hidden
+      ) {
+        toast.querySelector("button")?.click();
+        return;
+      }
+      if (e.key === "Escape") {
+        if (finish()) render();
+        return;
+      }
+      if (e.target.matches("input,textarea")) {
+        if (e.key === "Enter" && e.target.matches(".title") && finish())
+          render();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        side.querySelector("[data-a=search]").click();
+      }
+      if (e.key.startsWith("Arrow") && !e.target.matches("button")) {
+        let rows = [...document.querySelectorAll(".row")],
+          i = rows.indexOf(document.activeElement);
+        if (rows.length && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+          e.preventDefault();
+          rows[
+            Math.max(
+              0,
+              Math.min(rows.length - 1, i + (e.key === "ArrowUp" ? -1 : 1)),
+            )
+          ].focus();
+          return;
+        }
+      }
+      if (e.key === "n" && !e.metaKey && !e.ctrlKey)
+        document.querySelector("[data-a=new]")?.click();
+      if (
+        e.key === "Enter" &&
+        e.target.matches(".row") &&
+        !get(+e.target.dataset.id).state
+      )
+        edit(+e.target.dataset.id);
+    });
+    render();
+  </script>
+</html>

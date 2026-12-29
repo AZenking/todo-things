@@ -1,0 +1,165 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
+import { EmptyState } from "@/components/EmptyState"
+import { ListOptionsMenu } from "@/components/ListOptionsMenu"
+import { NewTaskGhost } from "@/components/NewTaskGhost"
+import { TaskList } from "@/components/TaskList"
+import { Textarea } from "@todo-things/ui"
+import { ViewHeader } from "@/components/ViewHeader"
+import { NavIcon, ProgressRing } from "@todo-things/ui"
+import type { View } from "@todo-things/core"
+import { cn } from "@todo-things/ui"
+import { projectProgress, sortTasks } from "@todo-things/core"
+import { useAppStore } from "@/store"
+
+export function ProjectView({ projectId }: { projectId: string }) {
+  const tasks = useAppStore((state) => state.tasks)
+  const projects = useAppStore((state) => state.projects)
+  const headings = useAppStore((state) => state.headings)
+  const draft = useAppStore((state) => state.draft)
+  const editingId = useAppStore((state) => state.editingId)
+  const sortOrders = useAppStore((state) => state.sortOrders)
+  const focusProjectTitleId = useAppStore((state) => state.focusProjectTitleId)
+  const updateProject = useAppStore((state) => state.updateProject)
+  const createTask = useAppStore((state) => state.newTask)
+  const navigate = useAppStore((state) => state.navigate)
+  const openHeadingDialog = useAppStore((state) => state.openHeadingDialog)
+  const clearFocusProjectTitle = useAppStore((state) => state.clearFocusProjectTitle)
+
+  const project = projects.find((p) => p.id === projectId)
+  const titleRef = useRef<HTMLInputElement>(null)
+  const memoRef = useRef<HTMLTextAreaElement>(null)
+
+  const view = useMemo<View>(
+    () => ({ type: "project", projectId }),
+    [projectId],
+  )
+
+  useEffect(() => {
+    if (focusProjectTitleId === projectId) {
+      titleRef.current?.focus()
+      clearFocusProjectTitle()
+    }
+  }, [focusProjectTitleId, projectId, clearFocusProjectTitle])
+
+  useLayoutEffect(() => {
+    const element = memoRef.current
+    if (!element) return
+    element.style.height = "auto"
+    element.style.height = `${Math.max(element.scrollHeight, 22)}px`
+  }, [project?.notes])
+
+  if (!project) {
+    return (
+      <>
+        <ViewHeader icon={<ProgressRing done={0} total={0} size={24} className="text-accent" />} title="项目" />
+        <EmptyState
+          icon={<NavIcon name="anytime" size={32} />}
+          title="项目不存在"
+          action={{ label: "返回今天", onClick: () => navigate({ type: "today" }) }}
+        />
+      </>
+    )
+  }
+
+  const projectHeadings = headings
+    .filter((heading) => heading.projectId === project.id)
+    .sort((a, b) => a.order - b.order)
+  const openTasks = tasks.filter(
+    (task) => task.status === "open" && task.projectId === project.id,
+  )
+  const progress = projectProgress(tasks, project.id)
+
+  const ungroupedBase = sortTasks(
+    openTasks.filter((task) => !task.headingId),
+    `project:${project.id}`,
+    sortOrders,
+  )
+  const headingIds = new Set(projectHeadings.map((heading) => heading.id))
+  const draftHeadingMatches =
+    draft && draft.headingId && headingIds.has(draft.headingId) ? draft.headingId : null
+  const draftInUngrouped = draft && !draftHeadingMatches ? draft : null
+  const ungrouped = draftInUngrouped ? [...ungroupedBase, draftInUngrouped] : ungroupedBase
+
+  const headingGroups = projectHeadings.map((heading) => {
+    const base = sortTasks(
+      openTasks.filter((task) => task.headingId === heading.id),
+      `heading:${heading.id}`,
+      sortOrders,
+    )
+    const draftHere = draft && draftHeadingMatches === heading.id ? draft : null
+    return { heading, tasks: draftHere ? [...base, draftHere] : base }
+  })
+
+  return (
+    <>
+      <header className="mb-0 flex min-w-0 items-center gap-1.5">
+        <ProgressRing
+          done={progress.done}
+          total={progress.total}
+          size={24}
+          className="text-accent"
+        />
+        <input
+          ref={titleRef}
+          aria-label="项目名称"
+          placeholder="新建项目"
+          autoComplete="off"
+          value={project.name}
+          onChange={(event) => updateProject(project.id, { name: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return
+            if (event.key === "Enter") {
+              event.preventDefault()
+              memoRef.current?.focus()
+            }
+          }}
+          className="field-sizing-content min-h-11 min-w-[4.2em] max-w-[calc(100%-64px)] border-0 bg-transparent py-1 text-[28px] font-bold leading-9 text-ink outline-none placeholder:text-hint md:min-h-0 md:py-0 md:text-[22px] md:leading-[30px]"
+        />
+        <ListOptionsMenu onNewHeading={() => openHeadingDialog({ projectId: project.id })} />
+      </header>
+
+      <Textarea
+        ref={memoRef}
+        aria-label="项目备注"
+        placeholder="备注"
+        rows={1}
+        value={project.notes}
+        onChange={(event) => updateProject(project.id, { notes: event.target.value })}
+        className="mb-9 mt-2 min-h-0 resize-none overflow-hidden border-0 bg-transparent p-0 text-[16px] font-normal leading-6 text-muted outline-none placeholder:text-hint focus-visible:border-0 focus-visible:ring-0 md:mb-[39px] md:mt-[7px] md:text-[14px] md:leading-[22px]"
+      />
+
+      {ungrouped.length > 0 && (
+        <TaskList tasks={ungrouped} view={view} groupKey={`project:${project.id}`} />
+      )}
+
+      {headingGroups.map((group, index) => (
+        <section
+          key={group.heading.id}
+          className={cn(index === 0 && ungrouped.length === 0 ? "mt-0" : "mt-8")}
+        >
+          <h2 className="mb-2 border-b border-line pb-2 text-[18px] font-semibold leading-[26px] text-ink md:text-[16px] md:leading-6">
+            {group.heading.name}
+          </h2>
+          {group.tasks.length > 0 ? (
+            <TaskList
+              tasks={group.tasks}
+              view={view}
+              groupKey={`heading:${group.heading.id}`}
+            />
+          ) : (
+            <NewTaskGhost
+              label="新建待办事项"
+              onClick={() => createTask({ headingId: group.heading.id })}
+            />
+          )}
+        </section>
+      ))}
+
+      {!editingId && (
+        <div className="mt-1 hidden md:block">
+          <NewTaskGhost onClick={() => createTask()} />
+        </div>
+      )}
+    </>
+  )
+}

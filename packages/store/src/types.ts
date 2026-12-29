@@ -1,0 +1,127 @@
+import type {
+  ChecklistItem,
+  ConfirmConfig,
+  Heading,
+  HeadingDialogState,
+  Project,
+  SeedData,
+  SortOrders,
+  Tag,
+  Task,
+  Theme,
+  UndoEntry,
+  View,
+} from "@todo-things/core"
+import type { PlatformCapabilities } from "@todo-things/platform"
+import type { TodoStorage } from "@todo-things/storage"
+import type { StoreApi } from "zustand"
+
+export type PlannedChoice = "today" | "tonight" | "tomorrow" | "someday" | "anytime" | "date"
+
+export interface NewTaskOptions {
+  projectId?: string | null
+  headingId?: string | null
+  evening?: boolean
+}
+
+export interface AppNotice {
+  type: "info" | "success" | "error"
+  message: string
+  description?: string
+  id?: string
+  /** Milliseconds, or null to keep the notice until dismissed/replaced. */
+  duration?: number | null
+  action?: { label: string; run: () => void }
+}
+
+export interface StoreDeps {
+  storage: TodoStorage
+  platform: PlatformCapabilities
+  notify: (notice: AppNotice) => void
+  now?: () => number
+  today?: () => string
+  newId?: () => string
+  seed?: () => SeedData
+  saveDelayMs?: number
+  draftCommitDelayMs?: number
+}
+
+export interface AppStoreState {
+  ready: boolean
+  dbError: string | null
+  today: string
+  tasks: Task[]
+  projects: Project[]
+  headings: Heading[]
+  tags: Tag[]
+  sortOrders: SortOrders
+  view: View
+  editingId: string | null
+  draft: Task | null
+  selectedId: string | null
+  editorError: string | null
+  expandedAnytime: Record<string, boolean>
+  theme: Theme
+  undoStack: UndoEntry[]
+  moveDialogTaskId: string | null
+  headingDialog: HeadingDialogState | null
+  confirmDialog: ConfirmConfig | null
+  searchOpen: boolean
+  mobileNavOpen: boolean
+  focusProjectTitleId: string | null
+}
+
+export interface AppStoreActions {
+  initialize: () => Promise<void>
+  refreshToday: () => void
+  setTheme: (theme: Theme) => void
+  toggleTheme: () => void
+  navigate: (view: View) => boolean
+  openEditor: (id: string) => boolean
+  closeEditor: () => boolean
+  newTask: (options?: NewTaskOptions) => boolean
+  commitDraft: () => boolean
+  updateTask: (id: string, patch: Partial<Task>, options?: { immediate?: boolean }) => Task | null
+  completeTask: (id: string) => void
+  cancelTask: (id: string) => void
+  deleteTask: (id: string) => void
+  restoreTask: (id: string) => void
+  permanentDeleteTask: (id: string) => Promise<void>
+  emptyTrash: () => Promise<void>
+  scheduleTask: (id: string, choice: PlannedChoice, date?: string) => boolean
+  setDeadline: (id: string, date: string | null) => boolean
+  moveTask: (id: string, projectId: string | null) => boolean
+  setTaskHeading: (id: string, headingId: string | null) => boolean
+  toggleTaskTag: (id: string, tagId: string) => void
+  createTagAndToggle: (id: string, name: string) => Promise<void>
+  addChecklistItem: (taskId: string, afterItemId?: string) => string
+  updateChecklistItem: (
+    taskId: string,
+    itemId: string,
+    patch: Partial<Pick<ChecklistItem, "text" | "done">>,
+  ) => void
+  removeChecklistItem: (taskId: string, itemId: string) => void
+  reorderGroup: (key: string, ids: string[]) => void
+  toggleAnytimeExpanded: (key: string) => void
+  undoLast: () => Promise<void>
+  createProject: () => Promise<string | null>
+  updateProject: (id: string, patch: Partial<Pick<Project, "name" | "notes">>) => void
+  createHeading: (projectId: string, name: string) => Promise<string | null>
+  clearFocusProjectTitle: () => void
+  resetSampleData: () => Promise<void>
+  openMoveDialog: (taskId: string) => void
+  closeMoveDialog: () => void
+  openHeadingDialog: (state: HeadingDialogState) => void
+  closeHeadingDialog: () => void
+  openSearch: () => void
+  closeSearch: () => void
+  setMobileNavOpen: (open: boolean) => void
+  requestConfirm: (config: ConfirmConfig) => void
+  closeConfirm: () => void
+  confirmResetSample: () => void
+  confirmPermanentDelete: (taskId: string) => void
+  confirmEmptyTrash: () => void
+}
+
+export type AppStore = AppStoreState & AppStoreActions
+export type AppStoreApi = StoreApi<AppStore>

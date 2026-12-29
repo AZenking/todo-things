@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "@todo-things/ui/theme.css";
+
+@source "../../../packages/ui/src";
+@source "../../../packages/app/src";

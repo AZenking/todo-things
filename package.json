@@ -1,0 +1,21 @@
+{
+  "name": "todo-things",
+  "private": true,
+  "version": "0.4.0",
+  "type": "module",
+  "packageManager": "pnpm@12.11.2",
+  "scripts": {
+    "dev": "pnpm dev:web",
+    "dev:web": "turbo run dev --filter=@todo-things/web",
+    "dev:desktop": "turbo run dev --filter=@todo-things/desktop",
+    "build": "turbo run build",
+    "build:web": "turbo run build --filter=@todo-things/web",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "desktop:tauri": "pnpm --filter @todo-things/desktop tauri dev",
+    "desktop:bundle": "pnpm --filter @todo-things/desktop tauri build"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.6"
+  }
+}

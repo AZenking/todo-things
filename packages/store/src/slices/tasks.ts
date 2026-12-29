@@ -1,0 +1,292 @@
+import {
+  addDaysKey,
+  clone,
+  dateText,
+  type ChecklistItem,
+  type SortOrders,
+  type Task,
+} from "@todo-things/core"
+import type { StoreContext } from "../context"
+import type { AppStoreActions, PlannedChoice } from "../types"
+import { applyTaskUpdate } from "./editing"
+
+function findTaskOrDraft(ctx: StoreContext, id: string): Task | null {
+  const state = ctx.get()
+  return (
+    state.tasks.find((task) => task.id === id) ??
+    (state.draft?.id === id ? state.draft : null)
+  )
+}
+
+export function createTaskActions(
+  ctx: StoreContext,
+): Pick<
+  AppStoreActions,
+  | "completeTask"
+  | "cancelTask"
+  | "deleteTask"
+  | "restoreTask"
+  | "permanentDeleteTask"
+  | "emptyTrash"
+  | "scheduleTask"
+  | "setDeadline"
+  | "moveTask"
+  | "setTaskHeading"
+  | "toggleTaskTag"
+  | "createTagAndToggle"
+  | "addChecklistItem"
+  | "updateChecklistItem"
+  | "removeChecklistItem"
+  | "reorderGroup"
+> {
+  const saveSortOrdersOrRevert = (next: SortOrders, previous: SortOrders | null) => {
+    void ctx.coordinator.saveSortOrders(next).then((ok) => {
+      if (ok) return
+      const current = ctx.get().sortOrders
+      if (previous && current === next) ctx.set({ sortOrders: previous })
+      ctx.notify({
+        type: "error",
+        message: "排序保存失败，请重试",
+        action: {
+          label: "重试",
+          run: () => saveSortOrdersOrRevert(ctx.get().sortOrders, null),
+        },
+      })
+    })
+  }
+
+  return {
+    completeTask: (id) => {
+      const target = findTaskOrDraft(ctx, id)
+      if (!target || target.status !== "open") return
+      applyTaskUpdate(
+        ctx,
+        id,
+        { status: "completed", completedAt: ctx.deps.now(), previousStatus: null },
+        { undoLabel: "已完成", description: target.title.trim() || undefined, requireTitle: true },
+      )
+    },
+
+    cancelTask: (id) => {
+      const target = findTaskOrDraft(ctx, id)
+      if (!target || target.status !== "open") return
+      applyTaskUpdate(
+        ctx,
+        id,
+        { status: "canceled", canceledAt: ctx.deps.now(), previousStatus: null },
+        { undoLabel: "已取消", description: target.title.trim() || undefined, requireTitle: true },
+      )
+    },
+
+    deleteTask: (id) => {
+      const target = findTaskOrDraft(ctx, id)
+      if (!target || target.status === "deleted") return
+      applyTaskUpdate(
+        ctx,
+        id,
+        {
+          status: "deleted",
+          deletedAt: ctx.deps.now(),
+          previousStatus: target.status,
+        },
+        {
+          undoLabel: "已移到废纸篓",
+          description: target.title.trim() || undefined,
+          requireTitle: true,
+        },
+      )
+    },
+
+    restoreTask: (id) => {
+      const task = ctx.get().tasks.find((item) => item.id === id)
+      if (!task || task.status === "open") return
+      const wasDeleted = task.status === "deleted"
+      const nextStatus = wasDeleted ? (task.previousStatus ?? "open") : "open"
+      const patch: Partial<Task> = wasDeleted
+        ? { status: nextStatus, deletedAt: null, previousStatus: null }
+        : { status: "open", completedAt: null, canceledAt: null }
+      if (wasDeleted && nextStatus === "open") {
+        patch.completedAt = null
+        patch.canceledAt = null
+      }
+      applyTaskUpdate(ctx, id, patch, {
+        undoLabel: wasDeleted ? "已恢复" : "已重新打开",
+        description: task.title.trim() || undefined,
+      })
+    },
+
+    permanentDeleteTask: async (id) => {
+      const task = ctx.get().tasks.find((item) => item.id === id)
+      if (!task) return
+      try {
+        await ctx.coordinator.deleteTasksForever([id])
+      } catch {
+        ctx.notify({ type: "error", message: "永久删除失败，请重试" })
+        return
+      }
+      ctx.set((state) => ({
+        tasks: state.tasks.filter((item) => item.id !== id),
+        editingId: state.editingId === id ? null : state.editingId,
+        selectedId: state.selectedId === id ? null : state.selectedId,
+        draft: state.draft?.id === id ? null : state.draft,
+      }))
+      ctx.notify({ type: "success", message: "已永久删除" })
+    },
+
+    emptyTrash: async () => {
+      const ids = ctx
+        .get()
+        .tasks.filter((task) => task.status === "deleted")
+        .map((task) => task.id)
+      if (ids.length === 0) return
+      try {
+        await ctx.coordinator.deleteTasksForever(ids)
+      } catch {
+        ctx.notify({ type: "error", message: "清空废纸篓失败，请重试" })
+        return
+      }
+      ctx.set((state) => ({
+        tasks: state.tasks.filter((task) => !ids.includes(task.id)),
+        editingId: state.editingId && ids.includes(state.editingId) ? null : state.editingId,
+        selectedId: state.selectedId && ids.includes(state.selectedId) ? null : state.selectedId,
+      }))
+      ctx.notify({ type: "success", message: "已清空废纸篓" })
+    },
+
+    scheduleTask: (id, choice: PlannedChoice, date) => {
+      const today = ctx.get().today
+      let patch: Partial<Task>
+      let label: string
+      switch (choice) {
+        case "today":
+          patch = { plannedDate: today, evening: false, someday: false, organized: true }
+          label = "已安排到今天"
+          break
+        case "tonight":
+          patch = { plannedDate: today, evening: true, someday: false, organized: true }
+          label = "已安排到今晚"
+          break
+        case "tomorrow":
+          patch = {
+            plannedDate: addDaysKey(today, 1),
+            evening: false,
+            someday: false,
+            organized: true,
+          }
+          label = "已安排到明天"
+          break
+        case "someday":
+          patch = { plannedDate: null, evening: false, someday: true, organized: true }
+          label = "已移到某天"
+          break
+        case "anytime":
+          patch = { plannedDate: null, evening: false, someday: false, organized: true }
+          label = "已设为随时"
+          break
+        case "date":
+          if (!date) return false
+          patch = { plannedDate: date, evening: false, someday: false, organized: true }
+          label = `已安排到${dateText(date, today)}`
+          break
+      }
+      return applyTaskUpdate(ctx, id, patch, { undoLabel: label, requireTitle: true })
+    },
+
+    setDeadline: (id, date) => {
+      const today = ctx.get().today
+      const label = date ? `截止日期已设为${dateText(date, today)}` : "已清除截止日期"
+      return applyTaskUpdate(
+        ctx,
+        id,
+        { deadlineDate: date, organized: true },
+        { undoLabel: label, requireTitle: true },
+      )
+    },
+
+    moveTask: (id, projectId) => {
+      const project = projectId ? ctx.get().projects.find((item) => item.id === projectId) : null
+      const label = projectId ? `已移动到${project?.name.trim() || "新建项目"}` : "已移出项目"
+      return applyTaskUpdate(
+        ctx,
+        id,
+        { projectId, headingId: null, organized: true },
+        { undoLabel: label, requireTitle: true },
+      )
+    },
+
+    setTaskHeading: (id, headingId) => {
+      const heading = headingId ? ctx.get().headings.find((item) => item.id === headingId) : null
+      const label = headingId ? `已分组到${heading?.name ?? "分组"}` : "已移出分组"
+      return applyTaskUpdate(ctx, id, { headingId }, { undoLabel: label, requireTitle: true })
+    },
+
+    toggleTaskTag: (id, tagId) => {
+      const target = findTaskOrDraft(ctx, id)
+      if (!target) return
+      const exists = target.tagIds.includes(tagId)
+      const tagIds = exists ? target.tagIds.filter((tag) => tag !== tagId) : [...target.tagIds, tagId]
+      ctx.get().updateTask(id, { tagIds }, { immediate: true })
+    },
+
+    createTagAndToggle: async (id, name) => {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      const state = ctx.get()
+      const existing = state.tags.find((tag) => tag.name === trimmed)
+      let tag = existing
+      if (!tag) {
+        const created = { id: ctx.deps.newId(), name: trimmed }
+        try {
+          await ctx.deps.storage.transaction((tx) => tx.putTag(clone(created)))
+        } catch {
+          ctx.notify({ type: "error", message: "保存标签失败，请重试" })
+          return
+        }
+        ctx.set((current) => ({ tags: [...current.tags, created] }))
+        tag = created
+      }
+      const target = findTaskOrDraft(ctx, id)
+      if (!target) return
+      if (!target.tagIds.includes(tag.id)) {
+        ctx.get().updateTask(id, { tagIds: [...target.tagIds, tag.id] }, { immediate: true })
+      }
+    },
+
+    addChecklistItem: (taskId, afterItemId) => {
+      const item: ChecklistItem = { id: ctx.deps.newId(), text: "", done: false }
+      const target = findTaskOrDraft(ctx, taskId)
+      if (!target) return item.id
+      const list = target.checklist
+      const index = afterItemId ? list.findIndex((entry) => entry.id === afterItemId) : -1
+      const checklist =
+        index >= 0 ? [...list.slice(0, index + 1), item, ...list.slice(index + 1)] : [...list, item]
+      ctx.get().updateTask(taskId, { checklist }, { immediate: true })
+      return item.id
+    },
+
+    updateChecklistItem: (taskId, itemId, patch) => {
+      const target = findTaskOrDraft(ctx, taskId)
+      if (!target) return
+      const checklist = target.checklist.map((item) =>
+        item.id === itemId ? { ...item, ...patch } : item,
+      )
+      ctx.get().updateTask(taskId, { checklist }, { immediate: true })
+    },
+
+    removeChecklistItem: (taskId, itemId) => {
+      const target = findTaskOrDraft(ctx, taskId)
+      if (!target) return
+      const checklist = target.checklist.filter((item) => item.id !== itemId)
+      ctx.get().updateTask(taskId, { checklist }, { immediate: true })
+    },
+
+    reorderGroup: (key, ids) => {
+      const state = ctx.get()
+      const previous = state.sortOrders[key] ?? []
+      const rest = previous.filter((id) => !ids.includes(id))
+      const nextOrders: SortOrders = { ...state.sortOrders, [key]: [...ids, ...rest] }
+      ctx.set({ sortOrders: nextOrders })
+      saveSortOrdersOrRevert(nextOrders, state.sortOrders)
+    },
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "extends": "../../tooling/tsconfig/react.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": [
+        "../../packages/app/src/*"
+      ]
+    },
+    "types": [
+      "vite/client",
+      "vite-plugin-pwa/client",
+      "node"
+    ]
+  },
+  "include": [
+    "src",
+    "vite.config.ts"
+  ]
+}

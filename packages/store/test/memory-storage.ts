@@ -1,0 +1,178 @@
+import { clone, type Heading, type Project, type SeedData, type SortOrders, type Tag, type Task } from "@todo-things/core"
+import type { StorageSnapshot, StorageTransaction, TodoStorage } from "@todo-things/storage"
+import type { Theme } from "@todo-things/core"
+import type { PlatformCapabilities } from "@todo-things/platform"
+
+export class MemoryStorage implements TodoStorage {
+  readonly kind = "memory"
+  tasks = new Map<string, Task>()
+  projects = new Map<string, Project>()
+  headings = new Map<string, Heading>()
+  tags = new Map<string, Tag>()
+  sortOrders: SortOrders = {}
+  seeded = false
+
+  failLoad: Error | null = null
+  failPutTask: Error | null = null
+  failDeleteTasks: Error | null = null
+  failSeed: Error | null = null
+  failProject: Error | null = null
+  failHeading: Error | null = null
+  failTag: Error | null = null
+  failPutSortOrders: Error | null = null
+  putGate: Promise<void> | null = null
+
+  seedCalls = 0
+  putLog: Array<{ id: string; title: string }> = []
+
+  async load(): Promise<StorageSnapshot> {
+    if (this.failLoad) throw this.failLoad
+    return {
+      tasks: [...this.tasks.values()].map(clone),
+      projects: [...this.projects.values()].map(clone),
+      headings: [...this.headings.values()].map(clone),
+      tags: [...this.tags.values()].map(clone),
+      sortOrders: clone(this.sortOrders),
+      seeded: this.seeded,
+    }
+  }
+
+  async transaction<T>(work: (tx: StorageTransaction) => Promise<T> | T): Promise<T> {
+    const snapshot = {
+      tasks: clone(this.tasks),
+      projects: clone(this.projects),
+      headings: clone(this.headings),
+      tags: clone(this.tags),
+      sortOrders: clone(this.sortOrders),
+      seeded: this.seeded,
+    }
+    const tx: StorageTransaction = {
+      putTask: async (task) => {
+        if (this.putGate) await this.putGate
+        if (this.failPutTask) throw this.failPutTask
+        this.putLog.push({ id: task.id, title: task.title })
+        this.tasks.set(task.id, clone(task))
+      },
+      putTasks: async (items) => {
+        if (this.failPutTask) throw this.failPutTask
+        for (const task of items) this.tasks.set(task.id, clone(task))
+      },
+      deleteTask: async (id) => {
+        if (this.failDeleteTasks) throw this.failDeleteTasks
+        this.tasks.delete(id)
+      },
+      deleteTasks: async (ids) => {
+        if (this.failDeleteTasks) throw this.failDeleteTasks
+        for (const id of ids) this.tasks.delete(id)
+      },
+      putProject: async (project) => {
+        if (this.failProject) throw this.failProject
+        this.projects.set(project.id, clone(project))
+      },
+      putHeading: async (heading) => {
+        if (this.failHeading) throw this.failHeading
+        this.headings.set(heading.id, clone(heading))
+      },
+      putTag: async (tag) => {
+        if (this.failTag) throw this.failTag
+        this.tags.set(tag.id, clone(tag))
+      },
+      putSortOrders: async (sortOrders) => {
+        if (this.failPutSortOrders) throw this.failPutSortOrders
+        this.sortOrders = clone(sortOrders)
+      },
+      setSeeded: async (seeded) => {
+        this.seeded = seeded
+      },
+    }
+    try {
+      return await work(tx)
+    } catch (error) {
+      this.tasks = snapshot.tasks
+      this.projects = snapshot.projects
+      this.headings = snapshot.headings
+      this.tags = snapshot.tags
+      this.sortOrders = snapshot.sortOrders
+      this.seeded = snapshot.seeded
+      throw error
+    }
+  }
+
+  async seed(sample: SeedData): Promise<void> {
+    this.seedCalls += 1
+    if (this.failSeed) throw this.failSeed
+    this.tasks = new Map(sample.tasks.map((task) => [task.id, clone(task)]))
+    this.projects = new Map(sample.projects.map((project) => [project.id, clone(project)]))
+    this.headings = new Map(sample.headings.map((heading) => [heading.id, clone(heading)]))
+    this.tags = new Map(sample.tags.map((tag) => [tag.id, clone(tag)]))
+    this.sortOrders = {}
+    this.seeded = true
+  }
+}
+
+export class TestPlatform implements PlatformCapabilities {
+  readonly kind: "web" | "desktop"
+  readonly isDesktop: boolean
+  private theme: Theme = "light"
+  appliedThemes: Theme[] = []
+  private timers = new Map<number, () => void>()
+  private nextTimerId = 1
+
+  constructor(kind: "web" | "desktop" = "web") {
+    this.kind = kind
+    this.isDesktop = kind === "desktop"
+  }
+
+  getTheme(): Theme {
+    return this.theme
+  }
+
+  setTheme(theme: Theme): void {
+    this.theme = theme
+  }
+
+  applyTheme(theme: Theme): void {
+    this.appliedThemes.push(theme)
+  }
+
+  subscribeForeground(): () => void {
+    return () => {}
+  }
+
+  downloadFile(): void {}
+
+  scheduleTimeout(handler: () => void, _timeout: number): number {
+    const id = this.nextTimerId
+    this.nextTimerId += 1
+    this.timers.set(id, handler)
+    return id
+  }
+
+  clearTimeout(handle: number): void {
+    this.timers.delete(handle)
+  }
+
+  pendingTimerCount(): number {
+    return this.timers.size
+  }
+
+  flushTimers(): void {
+    const pending = [...this.timers.entries()]
+    this.timers.clear()
+    for (const [, handler] of pending) handler()
+  }
+}
+
+export function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void
+  const promise = new Promise<void>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
+export async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}

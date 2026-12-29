@@ -1,6 +1,6 @@
 # Todo Things 架构方案
 
-状态为规划中。当前可运行工程仍在 [v3](v3/)，版本为 0.3.0。目标是桌面使用 Tauri 2，手机使用 PWA，保留浏览器访问。优先验证 macOS 和 iPhone。Windows、Linux 和 Android 的发布范围单独评估。
+状态：M2–M4 已完成并通过验收，M5 桌面壳进行中。可运行工程位于 [apps/web](apps/web/)（浏览器与移动 PWA）和 [apps/desktop](apps/desktop/)（Tauri 2 桌面壳，暂用 Dexie 过渡），版本为 0.4.0。目标是桌面使用 Tauri 2，手机使用 PWA，保留浏览器访问。优先验证 macOS 和 iPhone。Windows、Linux 和 Android 的发布范围单独评估。
 
 [路线图](ROADMAP.md)管理验收状态，[开发周期](DEVELOPMENT.md)记录估算和依赖，[项目约束](AGENTS.md)规定数据安全底线。
 
@@ -8,17 +8,17 @@
 
 | V3 现状 | 迁移动作 |
 | --- | --- |
-| [main.tsx](v3/src/main.tsx) 挂载单一 React 应用，[App.tsx](v3/src/App.tsx) 组织页面、快捷键和响应式布局 | 保留共享应用，拆分两个启动入口 |
-| [vite.config.ts](v3/vite.config.ts) 默认启用 VitePWA | 仅 Web 生成清单、离线缓存和 Service Worker |
-| [appStore.ts](v3/src/store/appStore.ts) 同时访问 Dexie、定时器、localStorage 和 Sonner | 按职责拆分状态，通过注入的接口读写数据，界面负责反馈 |
-| [db.ts](v3/src/db/db.ts) 使用 todo-things-v3，包含任务、项目、分组、标签和元数据 | 保留 Web 数据库名称、版本升级路径及排序元数据，新增桌面存储实现 |
-| [types.ts](v3/src/lib/types.ts)、[dates.ts](v3/src/lib/dates.ts)、[views.ts](v3/src/lib/views.ts) 已集中主要规则 | 提取纯业务逻辑，弹窗回调和编辑状态留在应用层 |
+| [apps/web/src/main.tsx](apps/web/src/main.tsx) 挂载共享应用，[packages/app/src/AppShell.tsx](packages/app/src/AppShell.tsx) 组织页面、快捷键和响应式布局 | 保留共享应用，拆分两个启动入口 |
+| [apps/web/vite.config.ts](apps/web/vite.config.ts) 启用 VitePWA，[apps/desktop/vite.config.ts](apps/desktop/vite.config.ts) 不注册 Service Worker | 仅 Web 生成清单、离线缓存和 Service Worker |
+| [packages/store/src/appStore.ts](packages/store/src/appStore.ts) 通过注入的存储契约与平台能力读写，通知由应用层展示 | 按职责拆分状态，通过注入的接口读写数据，界面负责反馈 |
+| [packages/storage-indexeddb/src/db.ts](packages/storage-indexeddb/src/db.ts) 保留 todo-things-v3，包含任务、项目、分组、标签和元数据 | 保留 Web 数据库名称、版本升级路径及排序元数据，新增桌面存储实现 |
+| [packages/core/src](packages/core/src) 集中类型、日期与视图规则 | 提取纯业务逻辑，弹窗回调和编辑状态留在应用层 |
 
 保留 React、TypeScript、Vite、Tailwind CSS、shadcn/ui、Zustand、Motion 和 dnd-kit。当前 8 个视图与 11 个基础组件作为迁移基线。设计沿用 [DESIGN.md](DESIGN.md)。
 
 ## 2. 工程边界
 
-下列为目标目录。首轮只建立有实际调用方的包，现有文档和原型保留原位。
+下列为目标目录。首轮只建立有实际调用方的包，现有文档和原型保留原位。当前已建立 `core`、`ui`、`app`、`store`、`storage`、`storage-indexeddb`、`platform`；`storage-sqlite`、`sync`、`server` 尚无调用方，待 M5/M6 接入时创建。
 
 ~~~text
 08-todo-things/
@@ -66,7 +66,7 @@
 | build | 依赖上游构建，缓存各应用 dist。影响产物的环境变量参与哈希。验证冷构建和缓存命中结果一致 |
 | desktop:bundle | 先构建桌面前端，再由 Tauri 消费产物。避免 beforeBuildCommand 重复调用根任务。原生打包与签名关闭 Turbo 缓存 |
 
-桌面 devUrl 对应固定 Vite 端口，frontendDist 指向桌面 dist。Web 产物不包含 Tauri API，桌面产物不注册 Service Worker。共享包即使直接导出源码，也要验证修改后两个应用缓存均失效。以上命令为目标约定，当前仍使用 V3 原脚本。
+桌面 devUrl 对应固定 Vite 端口，frontendDist 指向桌面 dist。Web 产物不包含 Tauri API，桌面产物不注册 Service Worker。共享包即使直接导出源码，也要验证修改后两个应用缓存均失效。以上命令已在根目录可用；由于根 `.gitignore` 只跟踪 Markdown，Turbo 任务输入显式包含源码目录，避免源码变更被缓存忽略。桌面端当前仍以 Dexie 过渡，SQLite 适配器尚未实现。
 
 ## 4. 数据与生命周期
 

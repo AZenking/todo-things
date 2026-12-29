@@ -1,4 +1,28 @@
-# 仅跟踪 Markdown 文档，其余全部忽略
-*
-!.gitignore
-!*.md
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs and caches
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+.vite/
+
+# Rust / Tauri
+target/
+apps/desktop/src-tauri/gen/schemas/
+
+# Local env and logs
+.env
+.env.*
+!.env.example
+*.local
+*.log
+
+# Editor and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

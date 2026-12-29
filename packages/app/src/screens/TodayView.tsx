@@ -1,0 +1,82 @@
+import { useMemo } from "react"
+import { Moon } from "lucide-react"
+import { EmptyState } from "@/components/EmptyState"
+import { ListOptionsMenu } from "@/components/ListOptionsMenu"
+import { NewTaskGhost } from "@/components/NewTaskGhost"
+import { TaskList } from "@/components/TaskList"
+import { ViewHeader } from "@/components/ViewHeader"
+import { NavIcon } from "@todo-things/ui"
+import { headerDateText } from "@todo-things/core"
+import type { View } from "@todo-things/core"
+import { isEveningTask, isTodayTask, sortTasks } from "@todo-things/core"
+import { useAppStore } from "@/store"
+
+export function TodayView() {
+  const tasks = useAppStore((state) => state.tasks)
+  const draft = useAppStore((state) => state.draft)
+  const editingId = useAppStore((state) => state.editingId)
+  const today = useAppStore((state) => state.today)
+  const sortOrders = useAppStore((state) => state.sortOrders)
+  const newTask = useAppStore((state) => state.newTask)
+  const navigate = useAppStore((state) => state.navigate)
+
+  const view = useMemo<View>(() => ({ type: "today" }), [])
+  const todayTasks = tasks.filter((task) => isTodayTask(task, today))
+  const normal = sortTasks(
+    todayTasks.filter((task) => !isEveningTask(task, today)),
+    "today",
+    sortOrders,
+  )
+  const evening = sortTasks(
+    todayTasks.filter((task) => isEveningTask(task, today)),
+    "today-evening",
+    sortOrders,
+  )
+  const normalWithDraft = draft && !isEveningTask(draft, today) ? [...normal, draft] : normal
+  const eveningWithDraft = draft && isEveningTask(draft, today) ? [...evening, draft] : evening
+  const total = normalWithDraft.length + eveningWithDraft.length
+
+  return (
+    <>
+      <ViewHeader
+        icon={<NavIcon name="today" className="size-7 md:size-[22px]" />}
+        title="今天"
+        meta={headerDateText(today)}
+        right={<ListOptionsMenu />}
+      />
+
+      {total === 0 ? (
+        <EmptyState
+          icon={<NavIcon name="today" size={32} />}
+          title="今天还没有安排"
+          action={{ label: "从随时挑选", onClick: () => navigate({ type: "anytime" }) }}
+        />
+      ) : (
+        <>
+          {normalWithDraft.length > 0 && (
+            <TaskList tasks={normalWithDraft} view={view} groupKey="today" />
+          )}
+
+          {eveningWithDraft.length > 0 && (
+            <section className={normalWithDraft.length > 0 ? "mt-8" : undefined}>
+              <h2 className="mb-2.5 flex items-center gap-2 border-b border-line pb-2 text-[18px] font-semibold leading-[26px] text-ink md:text-[16px] md:leading-6">
+                <Moon className="size-[18px] text-evening md:size-4" strokeWidth={1.8} />
+                <span>今晚</span>
+              </h2>
+              <TaskList tasks={eveningWithDraft} view={view} groupKey="today-evening" />
+              {!editingId && (
+                <NewTaskGhost label="添加到今晚" onClick={() => newTask({ evening: true })} />
+              )}
+            </section>
+          )}
+
+          {!editingId && (
+            <div className="mt-1 hidden md:block">
+              <NewTaskGhost onClick={() => newTask()} />
+            </div>
+          )}
+        </>
+      )}
+    </>
+  )
+}

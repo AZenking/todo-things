@@ -1,0 +1,258 @@
+import { useEffect, useRef } from "react"
+import { Plus } from "lucide-react"
+import type { View } from "@todo-things/core"
+import { Button, TooltipProvider, cn } from "@todo-things/ui"
+import { BottomDock } from "@/components/BottomDock"
+import { MobileToolbar } from "@/components/MobileToolbar"
+import { SidebarNav } from "@/components/SidebarNav"
+import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog"
+import { HeadingDialog } from "@/components/dialogs/HeadingDialog"
+import { MobileNavDialog } from "@/components/dialogs/MobileNavDialog"
+import { MoveDialog } from "@/components/dialogs/MoveDialog"
+import { SearchDialog } from "@/components/dialogs/SearchDialog"
+import { useMobileKeyboardOpen } from "@/hooks/useMobileKeyboardOpen"
+import { AnytimeView } from "@/screens/AnytimeView"
+import { InboxView } from "@/screens/InboxView"
+import { LogbookView } from "@/screens/LogbookView"
+import { ProjectView } from "@/screens/ProjectView"
+import { SomedayView } from "@/screens/SomedayView"
+import { TodayView } from "@/screens/TodayView"
+import { TrashView } from "@/screens/TrashView"
+import { UpcomingView } from "@/screens/UpcomingView"
+import { useAppStore, useAppStoreApi } from "@/store"
+
+function FloatingNewButton() {
+  const view = useAppStore((state) => state.view)
+  const editingId = useAppStore((state) => state.editingId)
+  const newTask = useAppStore((state) => state.newTask)
+  const keyboardOpen = useMobileKeyboardOpen()
+  const hiddenView =
+    view.type === "upcoming" || view.type === "logbook" || view.type === "trash"
+  if (hiddenView || editingId || keyboardOpen) return null
+  return (
+    <button
+      type="button"
+      aria-label="新建任务"
+      onClick={() => newTask()}
+      className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-5 z-30 inline-flex size-[52px] items-center justify-center rounded-full bg-button text-on-button shadow-[0_4px_16px_rgb(23_91_181_/_30%)] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-95 md:hidden"
+    >
+      <Plus className="size-[26px]" strokeWidth={1.8} />
+    </button>
+  )
+}
+
+function CurrentView({ view }: { view: View }) {
+  switch (view.type) {
+    case "inbox":
+      return <InboxView />
+    case "today":
+      return <TodayView />
+    case "upcoming":
+      return <UpcomingView />
+    case "anytime":
+      return <AnytimeView />
+    case "someday":
+      return <SomedayView />
+    case "logbook":
+      return <LogbookView />
+    case "trash":
+      return <TrashView />
+    case "project":
+      return <ProjectView projectId={view.projectId} />
+  }
+}
+
+function DatabaseRecovery({ message }: { message: string }) {
+  const initialize = useAppStore((state) => state.initialize)
+  return (
+    <div
+      data-testid="db-recovery"
+      role="alert"
+      className="flex h-dvh w-full items-center justify-center bg-canvas px-4 font-sans text-ink antialiased"
+    >
+      <div className="w-full max-w-[420px] rounded-[14px] border border-line bg-surface p-6 shadow-[0_4px_18px_rgb(27_39_58_/_9%)] dark:shadow-none">
+        <h1 className="text-[20px] font-bold leading-7">本地数据库无法打开</h1>
+        <p className="mt-2 text-[14px] leading-[22px] text-muted">
+          现有数据没有被清空，也没有用示例数据覆盖。请检查浏览器存储权限或剩余空间后重试。
+        </p>
+        {message && (
+          <p className="mt-2 break-words text-[13px] leading-5 text-danger">{message}</p>
+        )}
+        <Button type="button" className="mt-4 h-9 px-3.5" onClick={() => void initialize()}>
+          重试
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function AppShell() {
+  const ready = useAppStore((state) => state.ready)
+  const dbError = useAppStore((state) => state.dbError)
+  const initialize = useAppStore((state) => state.initialize)
+  const refreshToday = useAppStore((state) => state.refreshToday)
+  const view = useAppStore((state) => state.view)
+  const editingId = useAppStore((state) => state.editingId)
+  const storeApi = useAppStoreApi()
+  const mainRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    void initialize()
+  }, [initialize])
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshToday()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    window.addEventListener("focus", refreshToday)
+    const interval = window.setInterval(refreshToday, 60_000)
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility)
+      window.removeEventListener("focus", refreshToday)
+      window.clearInterval(interval)
+    }
+  }, [refreshToday])
+
+  const viewKey = view.type === "project" ? `project:${view.projectId}` : view.type
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 })
+  }, [viewKey])
+
+  useEffect(() => {
+    if (!editingId) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest("[data-editor-root]")) return
+      // Another task row handles the switch in its own click handler so the click is
+      // not lost when the current editor collapses and shifts the list.
+      if (target.closest("[data-task-row]")) return
+      if (
+        target.closest(
+          '[data-radix-popper-content-wrapper], [role="dialog"], [role="menu"], [data-sonner-toaster]',
+        )
+      ) {
+        return
+      }
+      if (
+        document.querySelector('[role="dialog"][data-state="open"], [data-radix-popper-content-wrapper]')
+      ) {
+        return
+      }
+      if (target.closest("button, a, input, textarea, select, label, [role='button']")) return
+      storeApi.getState().closeEditor()
+    }
+    document.addEventListener("pointerdown", onPointerDown, true)
+    return () => document.removeEventListener("pointerdown", onPointerDown, true)
+  }, [editingId, storeApi])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return
+      const state = storeApi.getState()
+      const target = event.target
+      const element = target instanceof HTMLElement ? target : null
+      const isTyping =
+        !!element &&
+        (element.tagName === "INPUT" ||
+          element.tagName === "TEXTAREA" ||
+          element.isContentEditable)
+      const layerOpen = !!document.querySelector(
+        '[data-radix-popper-content-wrapper], [role="dialog"][data-state="open"], [role="menu"][data-state="open"]',
+      )
+
+      if (event.key === "Escape") {
+        if (layerOpen) return
+        if (state.editingId) {
+          event.preventDefault()
+          state.closeEditor()
+        }
+        return
+      }
+
+      const modifier = event.metaKey || event.ctrlKey
+      if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k") {
+        if (isTyping || layerOpen) return
+        event.preventDefault()
+        state.openSearch()
+        return
+      }
+
+      if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z") {
+        if (isTyping || layerOpen) return
+        if (state.undoStack.length > 0) {
+          event.preventDefault()
+          void state.undoLast()
+        }
+        return
+      }
+
+      if (isTyping || layerOpen) return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+
+      if (event.key.toLowerCase() === "n") {
+        event.preventDefault()
+        state.newTask()
+        return
+      }
+
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const active = document.activeElement
+        if (!(active instanceof HTMLElement) || !active.matches("[data-task-row]")) return
+        const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-task-row]"))
+        const index = rows.indexOf(active)
+        if (index < 0) return
+        event.preventDefault()
+        const nextIndex = Math.max(
+          0,
+          Math.min(rows.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)),
+        )
+        rows[nextIndex]?.focus()
+      }
+    }
+    // Capture phase so layer-level Escape handling (Radix uses capture) closes one layer at a time.
+    document.addEventListener("keydown", onKeyDown, true)
+    return () => document.removeEventListener("keydown", onKeyDown, true)
+  }, [storeApi])
+
+  if (!ready) {
+    return <div className="h-dvh w-full bg-canvas" aria-busy="true" />
+  }
+
+  if (dbError) {
+    return <DatabaseRecovery message={dbError} />
+  }
+
+  return (
+    <TooltipProvider delayDuration={350}>
+      <div className="flex h-dvh w-full overflow-hidden bg-canvas font-sans text-ink antialiased">
+        <aside className="hidden shrink-0 border-r border-line bg-sidebar md:flex md:w-[clamp(204px,25.67vw,240px)] md:flex-col">
+          <SidebarNav />
+        </aside>
+
+        <main
+          ref={mainRef}
+          className={cn(
+            "relative min-w-0 flex-1 overflow-y-auto bg-canvas px-4 pb-[calc(88px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] md:px-16 md:pb-[90px] md:pt-[68px]",
+            editingId && "md:bg-[var(--editing-bg)]",
+          )}
+        >
+          <MobileToolbar />
+          <article className="mx-auto w-full max-w-[800px]">
+            <CurrentView view={view} />
+          </article>
+        </main>
+
+        <BottomDock />
+        <FloatingNewButton />
+
+        <ConfirmDialog />
+        <MoveDialog />
+        <HeadingDialog />
+        <SearchDialog />
+        <MobileNavDialog />
+      </div>
+    </TooltipProvider>
+  )
+}

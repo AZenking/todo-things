@@ -1,0 +1,165 @@
+import { useMemo } from "react"
+import { EmptyState } from "@/components/EmptyState"
+import { NewTaskGhost } from "@/components/NewTaskGhost"
+import { TaskList } from "@/components/TaskList"
+import { ViewHeader } from "@/components/ViewHeader"
+import { NavIcon, ProgressRing } from "@todo-things/ui"
+import type { Task, View } from "@todo-things/core"
+import { cn } from "@todo-things/ui"
+import { isAnytimeTask, projectProgress, sortTasks } from "@todo-things/core"
+import { useAppStore } from "@/store"
+
+interface AnyGroup {
+  key: string
+  projectId: string | null
+  name: string
+  tasks: Task[]
+  isProject: boolean
+  totalOpenInProject: number
+  progress?: { done: number; total: number }
+}
+
+export function AnytimeView() {
+  const tasks = useAppStore((state) => state.tasks)
+  const projects = useAppStore((state) => state.projects)
+  const draft = useAppStore((state) => state.draft)
+  const editingId = useAppStore((state) => state.editingId)
+  const today = useAppStore((state) => state.today)
+  const sortOrders = useAppStore((state) => state.sortOrders)
+  const expandedAnytime = useAppStore((state) => state.expandedAnytime)
+  const toggleAnytimeExpanded = useAppStore((state) => state.toggleAnytimeExpanded)
+  const navigate = useAppStore((state) => state.navigate)
+  const newTask = useAppStore((state) => state.newTask)
+
+  const view = useMemo<View>(() => ({ type: "anytime" }), [])
+  const actionable = tasks.filter((task) => isAnytimeTask(task, today))
+  const draftProjectId = draft ? (draft.projectId ?? null) : undefined
+
+  const groups: AnyGroup[] = []
+  for (const project of projects) {
+    const base = sortTasks(
+      actionable.filter((task) => task.projectId === project.id),
+      `anytime:${project.id}`,
+      sortOrders,
+    )
+    const draftHere = draft && draftProjectId === project.id ? draft : null
+    const items = draftHere ? [...base, draftHere] : base
+    const totalOpenInProject = tasks.filter(
+      (task) => task.projectId === project.id && task.status === "open",
+    ).length
+    if (items.length === 0 && totalOpenInProject > 0) continue
+    groups.push({
+      key: project.id,
+      projectId: project.id,
+      name: project.name.trim() || "新建项目",
+      tasks: items,
+      isProject: true,
+      totalOpenInProject,
+      progress: projectProgress(tasks, project.id),
+    })
+  }
+
+  const uncategorizedBase = sortTasks(
+    actionable.filter((task) => !task.projectId),
+    "anytime:none",
+    sortOrders,
+  )
+  const draftUncategorized = draft && !draftProjectId ? draft : null
+  const uncategorized = draftUncategorized
+    ? [...uncategorizedBase, draftUncategorized]
+    : uncategorizedBase
+  if (uncategorized.length > 0) {
+    groups.push({
+      key: "none",
+      projectId: null,
+      name: "未归类",
+      tasks: uncategorized,
+      isProject: false,
+      totalOpenInProject: uncategorized.length,
+    })
+  }
+
+  return (
+    <>
+      <ViewHeader
+        icon={<NavIcon name="anytime" className="size-7 md:size-[22px]" />}
+        title="随时"
+      />
+
+      {groups.length === 0 ? (
+        <EmptyState
+          icon={<NavIcon name="anytime" size={32} />}
+          title="暂时没有可执行的任务"
+          action={{ label: "新建任务", onClick: () => newTask() }}
+        />
+      ) : (
+        <div>
+          {groups.map((group, index) => {
+            const full =
+              expandedAnytime[group.key] ||
+              group.tasks.slice(3).some((task) => task.id === editingId)
+            const displayed = full ? group.tasks : group.tasks.slice(0, 3)
+            const remaining = group.tasks.length - 3
+            const empty = group.tasks.length === 0
+            return (
+              <section key={group.key} className={index > 0 ? "mt-8" : undefined}>
+                <h2 className="mb-2 flex items-center border-b border-line pb-1.5 text-[16px] font-semibold leading-6 text-ink">
+                  {group.isProject ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate({ type: "project", projectId: group.projectId! })}
+                      className="flex min-h-11 max-w-full items-center gap-2 rounded-md text-left text-[16px] font-bold leading-6 text-ink outline-none hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-[21px]"
+                    >
+                      <ProgressRing
+                        done={group.progress?.done ?? 0}
+                        total={group.progress?.total ?? 0}
+                        size={16}
+                        className="text-accent"
+                      />
+                      <span
+                        className={cn(
+                          "break-words [overflow-wrap:anywhere]",
+                          group.name === "新建项目" && "text-hint",
+                        )}
+                      >
+                        {group.name}
+                      </span>
+                    </button>
+                  ) : (
+                    <span className="flex min-h-11 items-center text-[16px] font-bold leading-6 md:min-h-[21px]">
+                      {group.name}
+                    </span>
+                  )}
+                </h2>
+
+                {empty ? (
+                  <NewTaskGhost
+                    label="新建待办事项"
+                    onClick={() => newTask({ projectId: group.projectId })}
+                  />
+                ) : (
+                  <>
+                    <TaskList
+                      tasks={displayed}
+                      view={view}
+                      groupKey={`anytime:${group.key}`}
+                    />
+                    {group.tasks.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => toggleAnytimeExpanded(group.key)}
+                        className="mt-1 inline-flex min-h-11 items-center rounded-md px-1.5 text-[13px] font-normal leading-5 text-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-6"
+                      >
+                        {full ? "收起" : `还显示 ${remaining} 个`}
+                      </button>
+                    )}
+                  </>
+                )}
+              </section>
+            )
+          })}
+        </div>
+      )}
+    </>
+  )
+}

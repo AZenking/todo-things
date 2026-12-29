@@ -1,0 +1,57 @@
+import type { StoreContext } from "../context"
+import type { AppStoreActions } from "../types"
+
+export function createInitializationActions(
+  ctx: StoreContext,
+): Pick<AppStoreActions, "initialize" | "refreshToday"> {
+  return {
+    initialize: async () => {
+      const state = ctx.get()
+      if ((state.ready && !state.dbError) || ctx.initializing.value) return
+      ctx.initializing.value = true
+      const theme = ctx.deps.platform.getTheme()
+      ctx.deps.platform.applyTheme(theme)
+      try {
+        let snapshot = await ctx.deps.storage.load()
+        if (!snapshot.seeded) {
+          await ctx.deps.storage.seed(ctx.deps.seed())
+          snapshot = await ctx.deps.storage.load()
+        }
+        ctx.coordinator.prime(snapshot)
+        ctx.set({
+          tasks: snapshot.tasks,
+          projects: [...snapshot.projects].sort(
+            (a, b) => a.order - b.order || a.createdAt - b.createdAt,
+          ),
+          headings: [...snapshot.headings].sort((a, b) => a.order - b.order),
+          tags: snapshot.tags,
+          sortOrders: snapshot.sortOrders,
+          theme,
+          today: ctx.deps.today(),
+          ready: true,
+          dbError: null,
+        })
+      } catch (error) {
+        ctx.set({
+          theme,
+          today: ctx.deps.today(),
+          ready: true,
+          dbError: error instanceof Error ? error.message || "unknown error" : String(error),
+        })
+        ctx.notify({
+          type: "error",
+          message: "本地数据库不可用，当前更改不会被保存。",
+          description: error instanceof Error ? error.message : undefined,
+          duration: null,
+        })
+      } finally {
+        ctx.initializing.value = false
+      }
+    },
+
+    refreshToday: () => {
+      const next = ctx.deps.today()
+      if (next !== ctx.get().today) ctx.set({ today: next })
+    },
+  }
+}

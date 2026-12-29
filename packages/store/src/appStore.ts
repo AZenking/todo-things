@@ -1,0 +1,136 @@
+import { createStore } from "zustand"
+import { createSeedData, newId as createNewId, todayKey } from "@todo-things/core"
+import type { StoreContext, ResolvedDeps } from "./context"
+import { SaveCoordinator } from "./save-coordinator"
+import { createEditingActions } from "./slices/editing"
+import { createInitializationActions } from "./slices/initialization"
+import { createNavigationActions } from "./slices/navigation"
+import { createPreferencesActions } from "./slices/preferences"
+import { createProjectActions } from "./slices/projects"
+import { createTaskActions } from "./slices/tasks"
+import { createUndoActions } from "./slices/undo"
+import type { AppNotice, AppStore, AppStoreApi, StoreDeps } from "./types"
+
+function resolveDeps(deps: StoreDeps): ResolvedDeps {
+  return {
+    storage: deps.storage,
+    platform: deps.platform,
+    notify: deps.notify,
+    now: deps.now ?? (() => Date.now()),
+    today: deps.today ?? (() => todayKey()),
+    newId: deps.newId ?? createNewId,
+    seed: deps.seed ?? (() => createSeedData()),
+    saveDelayMs: deps.saveDelayMs ?? 180,
+    draftCommitDelayMs: deps.draftCommitDelayMs ?? 280,
+  }
+}
+
+export function createAppStore(deps: StoreDeps): AppStoreApi {
+  const resolved = resolveDeps(deps)
+  let api!: AppStoreApi
+
+  const notify = (notice: AppNotice) => resolved.notify(notice)
+
+  const ctx: StoreContext = {
+    get: () => api.getState(),
+    set: (partial) => api.setState(partial),
+    deps: resolved,
+    coordinator: undefined as unknown as SaveCoordinator,
+    notify,
+    draftTimer: { handle: null },
+    initializing: { value: false },
+  }
+
+  const retryTask = (taskId: string) => {
+    void ctx.coordinator.saveTaskNow(taskId).then((ok) => {
+      if (ok) {
+        notify({ type: "success", id: `save-error-${taskId}`, message: "已保存", duration: 2000 })
+      }
+    })
+  }
+
+  const retryProject = (projectId: string) => {
+    void ctx.coordinator.saveProjectNow(projectId).then((ok) => {
+      if (ok) {
+        notify({
+          type: "success",
+          id: `project-save-error-${projectId}`,
+          message: "已保存",
+          duration: 2000,
+        })
+      }
+    })
+  }
+
+  ctx.coordinator = new SaveCoordinator({
+    storage: resolved.storage,
+    schedule: (fn, ms) => resolved.platform.scheduleTimeout(fn, ms),
+    cancel: (handle) => resolved.platform.clearTimeout(handle),
+    delayMs: resolved.saveDelayMs,
+    getTask: (id) => ctx.get().tasks.find((task) => task.id === id),
+    getProject: (id) => ctx.get().projects.find((project) => project.id === id),
+    onTaskError: (taskId) => {
+      notify({
+        type: "error",
+        id: `save-error-${taskId}`,
+        message: "保存失败，内容仍在此处",
+        description: "请检查浏览器存储权限后重试。",
+        duration: null,
+        action: { label: "重试", run: () => retryTask(taskId) },
+      })
+    },
+    onProjectError: (projectId) => {
+      notify({
+        type: "error",
+        id: `project-save-error-${projectId}`,
+        message: "保存失败，当前内容仍显示在页面中",
+        description: "请检查浏览器存储权限后重试。",
+        duration: null,
+        action: { label: "重试", run: () => retryProject(projectId) },
+      })
+    },
+  })
+
+  const initialTheme = resolved.platform.getTheme()
+
+  api = createStore<AppStore>()((set, get) => {
+    ctx.get = get
+    ctx.set = (partial) => {
+      if (typeof partial === "function") set((state) => partial(state))
+      else set(partial)
+    }
+    return {
+      ready: false,
+      dbError: null,
+      today: resolved.today(),
+      tasks: [],
+      projects: [],
+      headings: [],
+      tags: [],
+      sortOrders: {},
+      view: { type: "today" },
+      editingId: null,
+      draft: null,
+      selectedId: null,
+      editorError: null,
+      expandedAnytime: {},
+      theme: initialTheme,
+      undoStack: [],
+      moveDialogTaskId: null,
+      headingDialog: null,
+      confirmDialog: null,
+      searchOpen: false,
+      mobileNavOpen: false,
+      focusProjectTitleId: null,
+      ...createInitializationActions(ctx),
+      ...createPreferencesActions(ctx),
+      ...createNavigationActions(ctx),
+      ...createEditingActions(ctx),
+      ...createTaskActions(ctx),
+      ...createProjectActions(ctx),
+      ...createUndoActions(ctx),
+    }
+  })
+
+  return api
+}

@@ -6,16 +6,21 @@ P0 覆盖单设备离线工作流，P1 补齐首发所需的效率功能和跨�
 
 V3 工程版本 0.3.0 已有 8 个业务视图、原地编辑、日期选择、排序、撤销、Dexie 和 PWA 构建配置。此前已检查类型、部分桌面与手机尺寸、创建和刷新持久化。原功能版本号表示范围，不能据此认定整版已验收。下方保留原功能清单，M1 逐项核对，避免重复开发。
 
-下一步先执行 M1–M6，再按差异补齐产品功能。参见[架构方案](ARCHITECTURE.md)与[开发周期](DEVELOPMENT.md)。当前未执行迁移。
+下一步先执行 M1–M6，再按差异补齐产品功能。参见[架构方案](ARCHITECTURE.md)与[开发周期](DEVELOPMENT.md)。截至 2026-12-29，M2–M4 已迁移并验证，M5 仅完成桌面前端与 Tauri 2 脚手架，M6 未开始。
 
 ## 双端架构迁移 · P0
 
 - [ ] **M1 基准** 记录八个视图和关键交互，建立含历史、检查项和独立排序的样本，备份旧库。覆盖创建、改期、跨日、拖拽、删除和撤销。
-- [ ] **M2 工作区** 根目录统一 pnpm Workspace、锁文件与 Turborepo。Web 独立启动、类型检查、测试和构建可执行，验证冷构建、重复命中和修改后失效。
-- [ ] **M3 共享模块** 迁移 core、ui、app 和 store，保留定制组件与主题。八个视图无回退，窄桌面保留键盘能力，手机保留触控入口。
-- [ ] **M4 持久化** Store 通过契约访问存储。旧 IndexedDB 升级后记录与排序一致。模拟写入失败、数据库不可用和删除失败，验证可恢复且无虚假成功提示。
+- [x] **M2 工作区** 根目录统一 pnpm Workspace、锁文件与 Turborepo。Web 独立启动、类型检查、测试和构建可执行，验证冷构建、重复命中和修改后失效。
+  - 证据：`pnpm install`、`pnpm typecheck`、`pnpm test`、`pnpm build` 通过；`pnpm dev:web`、`pnpm dev:desktop` 可同时启动（5173/1420）。Turbo 冷构建 5.2s → 命中 11ms（FULL TURBO），Web/桌面冷热产物 sha256 一致；在 `packages/core/src/dates.ts` 加一行后 `core/storage/platform/storage-indexeddb/store/app/web/desktop` 缓存失效重建，`ui` 仍命中。根 `.gitignore` 只跟踪 md，Turbo 输入已显式包含源码。
+- [x] **M3 共享模块** 迁移 core、ui、app 和 store，保留定制组件与主题。八个视图无回退，窄桌面保留键盘能力，手机保留触控入口。
+  - 证据：拆分为 `packages/core`、`ui`、`app`、`store`、`platform`、`storage`、`storage-indexeddb`；真实 Chromium 回归 8 个视图切换、新建、原地展开编辑、备注/检查项/标签/计划日/截止日/今晚、完成/取消/移动/删除与撤销、搜索、项目与 Heading、拖拽排序刷新保持、深浅主题刷新保持、390×844 手机视口与底部面板；截图见 `screenshots/verify-*.png`。
+- [x] **M4 持久化** Store 通过契约访问存储。旧 IndexedDB 升级后记录与排序一致。模拟写入失败、数据库不可用和删除失败，验证可恢复且无虚假成功提示。
+  - 证据：`packages/storage/src/contract-suite.ts` 对 Dexie 实现运行 13 项测试全过（含事务回滚、写/删除失败抛错、数据库无法打开、重置示例），store 17 项测试覆盖串行保存、写失败保留内容并可重试、永久删除/清空废纸篓失败恢复列表、撤销失败保留栈、数据库不可用进入恢复状态且不写入示例数据；浏览器中预置旧 v1 数据（含 `meta.seeded` 与 `sortOrders`）加载新构建后任务/项目/分组/标签/检查项和 Today 排序保持一致；真实浏览器模拟 `put`/`delete` 失败与 `indexedDB` 缺失，验证重试、失败提示、恢复界面与不清库。
 - [ ] **M5 桌面接入** Tauri 2 可独立安装启动。先验证 WebView，再切换 SQLite。验证备份导入、原生窗口、权限范围和编辑后立即退出。桌面不注册 Service Worker，Web 不打入原生 API。
+  - 进行中：`apps/desktop` 独立端口 1420、正常加载、无 Service Worker/manifest、桌面隐藏模拟窗口按钮；Web 构建不含 Tauri API。`apps/desktop/src-tauri` 为 Tauri 2 工程（capabilities 仅 `core:default`），`cargo check` / `cargo build` 在 `--ignore-rust-version` 下通过（本机 rustc 1.94.1 低于传递依赖 `cargo-platform 0.3.5` 的 1.97 声明）。未完成：原生安装启动与窗口交互、退出前排空写入、备份导入、SQLite 适配器切换。
 - [ ] **M6 双端回归** 两种存储通过同一套契约测试。在 Mac 和 iPhone 主屏幕分别验证离线启动、编辑、重启与恢复。记录导入失败回退结果和移动端推送可行性。
+  - 未开始：尚无第二套 SQLite 实现、Mac 安装包与 iPhone 主屏幕真机验证。
 
 数据不一致时暂停切换，保留可运行的旧入口和原始数据，验证修复后再迁移。M6 不代表跨设备同步已实现。
 
