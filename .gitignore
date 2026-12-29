@@ -1,0 +1,4 @@
+# 仅跟踪 Markdown 文档，其余全部忽略
+*
+!.gitignore
+!*.md

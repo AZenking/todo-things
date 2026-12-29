@@ -1,0 +1,91 @@
+# Todo Things 架构方案
+
+状态为规划中。当前可运行工程仍在 [v3](v3/)，版本为 0.3.0。目标是桌面使用 Tauri 2，手机使用 PWA，保留浏览器访问。优先验证 macOS 和 iPhone。Windows、Linux 和 Android 的发布范围单独评估。
+
+[路线图](ROADMAP.md)管理验收状态，[开发周期](DEVELOPMENT.md)记录估算和依赖，[项目约束](AGENTS.md)规定数据安全底线。
+
+## 1. 现状与迁移动机
+
+| V3 现状 | 迁移动作 |
+| --- | --- |
+| [main.tsx](v3/src/main.tsx) 挂载单一 React 应用，[App.tsx](v3/src/App.tsx) 组织页面、快捷键和响应式布局 | 保留共享应用，拆分两个启动入口 |
+| [vite.config.ts](v3/vite.config.ts) 默认启用 VitePWA | 仅 Web 生成清单、离线缓存和 Service Worker |
+| [appStore.ts](v3/src/store/appStore.ts) 同时访问 Dexie、定时器、localStorage 和 Sonner | 按职责拆分状态，通过注入的接口读写数据，界面负责反馈 |
+| [db.ts](v3/src/db/db.ts) 使用 todo-things-v3，包含任务、项目、分组、标签和元数据 | 保留 Web 数据库名称、版本升级路径及排序元数据，新增桌面存储实现 |
+| [types.ts](v3/src/lib/types.ts)、[dates.ts](v3/src/lib/dates.ts)、[views.ts](v3/src/lib/views.ts) 已集中主要规则 | 提取纯业务逻辑，弹窗回调和编辑状态留在应用层 |
+
+保留 React、TypeScript、Vite、Tailwind CSS、shadcn/ui、Zustand、Motion 和 dnd-kit。当前 8 个视图与 11 个基础组件作为迁移基线。设计沿用 [DESIGN.md](DESIGN.md)。
+
+## 2. 工程边界
+
+下列为目标目录。首轮只建立有实际调用方的包，现有文档和原型保留原位。
+
+~~~text
+08-todo-things/
+├── apps/
+│   ├── web/                  浏览器和移动 PWA 入口、图标、缓存配置
+│   ├── desktop/              Vite 入口、窗口装配及 src-tauri 原生工程
+│   └── server/               后续账号、同步和推送服务
+├── packages/
+│   ├── core/                 领域类型、日期、视图和排序规则
+│   ├── ui/                   本地 shadcn 组件、主题、图标
+│   ├── app/                  AppShell、业务页面、编辑器和选择器
+│   ├── store/                Zustand、用例、撤销和保存协调
+│   ├── storage/              存储契约和共用契约测试
+│   ├── storage-indexeddb/    Dexie
+│   ├── storage-sqlite/       桌面存储适配器
+│   ├── platform/             平台能力接口
+│   └── sync/                 后续变更队列和冲突处理
+├── tooling/                  按需共享类型检查与代码检查配置
+├── package.json
+├── pnpm-workspace.yaml
+├── pnpm-lock.yaml
+└── turbo.json
+~~~
+
+**依赖方向**为应用入口 → 共享页面 → Store → 业务规则和接口。入口装配具体实现。core 不依赖 React、DOM、Dexie 或 Tauri。ui 不读取业务 Store。共享组件不直接导入原生插件。平台判断集中在入口和能力适配器。
+
+| 责任 | 桌面 | Web 与手机 |
+| --- | --- | --- |
+| 分发和更新 | Tauri 打包，后续接入签名更新 | HTTPS 部署，Service Worker 更新 |
+| 持久化 | 过渡期 Dexie，目标 SQLite | Dexie / IndexedDB |
+| 通知 | 原生插件或系统调度，退出后行为需实测 | 授权后的 Web Push，需要联网 |
+| 快捷录入 | 后续系统快捷键和独立窗口 | 应用内入口 |
+| 导出 | 原生文件对话框 | 浏览器下载 |
+
+运行平台决定可调用的系统能力，视口和输入方式决定布局。桌面窄窗口保留键盘操作，触控平板可使用双栏。桌面移除模拟窗口按钮，保留现有移动端安全区、软键盘适配和底部浮层。
+
+## 3. 工作区与构建
+
+根目录由 pnpm Workspace 管理应用与包，声明 packageManager，统一根锁文件，内部依赖使用 workspace 协议。Turborepo 编排任务，Vite 构建前端，Cargo 管理 Rust 依赖。迁移时同步检查 components.json、TypeScript 路径、包导出、Tailwind 共享源码扫描、CSS 入口和 React 单实例。
+
+| 计划任务 | 编排和缓存规则 |
+| --- | --- |
+| dev:web / dev:desktop | 独立端口，可同时运行。长期任务不缓存。桌面由 Tauri CLI 启动唯一的前端开发服务 |
+| typecheck / test | 按包依赖执行，纳入共享配置和依赖源码变更。存储契约对两种实现运行同一组用例 |
+| build | 依赖上游构建，缓存各应用 dist。影响产物的环境变量参与哈希。验证冷构建和缓存命中结果一致 |
+| desktop:bundle | 先构建桌面前端，再由 Tauri 消费产物。避免 beforeBuildCommand 重复调用根任务。原生打包与签名关闭 Turbo 缓存 |
+
+桌面 devUrl 对应固定 Vite 端口，frontendDist 指向桌面 dist。Web 产物不包含 Tauri API，桌面产物不注册 Service Worker。共享包即使直接导出源码，也要验证修改后两个应用缓存均失效。以上命令为目标约定，当前仍使用 V3 原脚本。
+
+## 4. 数据与生命周期
+
+1. 按任务、项目、分组、标签、视图排序和元数据定义读写契约。涉及多个实体的修改通过同一工作单元提交。Store 逐步拆出初始化、编辑、保存、撤销、导航和偏好设置。
+2. 支持即时界面反馈，只有本地事务成功后才确认已保存。永久删除和清空废纸篓必须等待提交。失败时恢复列表或保留可重试草稿，不能先提示成功。数据库打开失败进入恢复界面，禁止自动清库或用示例数据掩盖异常。
+3. 自动保存按实体顺序提交，避免旧写入覆盖新值。桌面退出时排空待写队列，失败时允许取消退出。手机持续保存草稿，切后台时尽力提交，不能依赖退出回调完成持久化。
+4. 先用 Dexie 验证桌面壳，再接 SQLite。浏览器、PWA 和桌面 WebView 不假设共享存储。Web 升级保留既有来源、数据库名和数据。桌面首次导入须有明确入口，不自动合并多个来源。
+5. 迁移前导出带格式版本的备份。校验 ID、引用、检查项、标签、日期、历史状态和排序，在空库试导，事务提交后核对数量和抽样内容。已有数据时先预览冲突。失败保留源库，回退旧入口，禁止双写。正式切换后新增数据需先导出再回退。
+6. SQLite 写入由统一数据服务协调。独立快速录入窗口提交成功后通知主窗口按 ID 刷新。窗口各自持有内存状态，重新聚焦时补读遗漏变更。按窗口配置最小权限，快速录入无需任意 SQL、文件或系统命令权限。
+
+## 5. 后续同步和提醒
+
+双端本地运行不等于自动同步。后续为所有业务实体和视图排序补版本信息，用本地事务同时写入变更和 outbox。操作 ID 去重，设备游标增量拉取。按账号隔离缓存，保留冲突版本供恢复。清空废纸篓后仍保留同步删除标记，直到满足清理条件。
+
+提醒按设备登记通道，按任务实例和调度版本去重。改期和完成时撤销旧调度。PWA 推送、桌面关闭窗口后提醒、彻底退出后的提醒分别测试，不把联网推送视为离线保证。正式服务端与原生增强另行排期。
+
+## 6. 迁移决策与参考
+
+先在工作区跑通现有 Web，再抽共享模块和存储，最后接桌面。每阶段可独立回归。验收与回退条件见[路线图 M1–M6](ROADMAP.md)。
+
+- [Turborepo 仓库结构](https://turborepo.dev/docs/crafting-your-repository/structuring-a-repository)与[任务配置](https://turborepo.dev/docs/crafting-your-repository/configuring-tasks)
+- [Tauri Vite 接入](https://v2.tauri.app/start/frontend/vite/)、[SQL 插件](https://v2.tauri.app/plugin/sql/)与[窗口权限](https://v2.tauri.app/security/capabilities/)
