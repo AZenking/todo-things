@@ -26,6 +26,9 @@ export interface StorageTransaction {
   putProject(project: Project): Promise<void>
   putHeading(heading: Heading): Promise<void>
   putTag(tag: Tag): Promise<void>
+  deleteProject(id: string): Promise<void>
+  deleteHeading(id: string): Promise<void>
+  deleteTag(id: string): Promise<void>
   putSortOrders(sortOrders: SortOrders): Promise<void>
   setSeeded(seeded: boolean): Promise<void>
 }

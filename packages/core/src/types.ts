@@ -80,6 +80,8 @@ export interface ConfirmConfig {
   cancelLabel?: string
   danger?: boolean
   onConfirm: () => void
+  /** Runs when the dialog is cancelled or dismissed without confirming. */
+  onCancel?: () => void
 }
 
 export interface HeadingDialogState {

@@ -19,6 +19,7 @@ export class MemoryStorage implements TodoStorage {
   failProject: Error | null = null
   failHeading: Error | null = null
   failTag: Error | null = null
+  failPutTag: Error | null = null
   failPutSortOrders: Error | null = null
   putGate: Promise<void> | null = null
 
@@ -74,8 +75,17 @@ export class MemoryStorage implements TodoStorage {
         this.headings.set(heading.id, clone(heading))
       },
       putTag: async (tag) => {
-        if (this.failTag) throw this.failTag
+        if (this.failTag || this.failPutTag) throw this.failTag ?? this.failPutTag
         this.tags.set(tag.id, clone(tag))
+      },
+      deleteProject: async (id) => {
+        this.projects.delete(id)
+      },
+      deleteHeading: async (id) => {
+        this.headings.delete(id)
+      },
+      deleteTag: async (id) => {
+        this.tags.delete(id)
       },
       putSortOrders: async (sortOrders) => {
         if (this.failPutSortOrders) throw this.failPutSortOrders
@@ -139,7 +149,19 @@ export class TestPlatform implements PlatformCapabilities {
     return () => {}
   }
 
-  downloadFile(): void {}
+  savedFiles: Array<{ filename: string; content: string }> = []
+  /** Set the next pick result; an Error instance makes pickTextFile reject. */
+  pickFileResult: { name: string; content: string } | null | Error = null
+
+  async saveTextFile(filename: string, content: string): Promise<boolean> {
+    this.savedFiles.push({ filename, content })
+    return true
+  }
+
+  async pickTextFile(): Promise<{ name: string; content: string } | null> {
+    if (this.pickFileResult instanceof Error) throw this.pickFileResult
+    return this.pickFileResult
+  }
 
   scheduleTimeout(handler: () => void, _timeout: number): number {
     const id = this.nextTimerId

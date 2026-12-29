@@ -13,7 +13,7 @@ export function createInitializationActions(
       ctx.deps.platform.applyTheme(theme)
       try {
         let snapshot = await ctx.deps.storage.load()
-        if (!snapshot.seeded) {
+        if (!snapshot.seeded && (await ctx.deps.shouldAutoSeed())) {
           await ctx.deps.storage.seed(ctx.deps.seed())
           snapshot = await ctx.deps.storage.load()
         }

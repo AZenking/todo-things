@@ -76,6 +76,15 @@ export class IndexedDbStorage implements TodoStorage {
           async putTag(tag) {
             await tags.put(tag)
           },
+          async deleteProject(id) {
+            await projects.delete(id)
+          },
+          async deleteHeading(id) {
+            await headings.delete(id)
+          },
+          async deleteTag(id) {
+            await tags.delete(id)
+          },
           async putSortOrders(sortOrders) {
             await meta.put({ key: META_SORT, value: sortOrders })
           },

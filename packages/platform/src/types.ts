@@ -13,7 +13,13 @@ export interface PlatformCapabilities {
   setTheme(theme: Theme): void
   applyTheme(theme: Theme): void
   subscribeForeground(listener: () => void): () => void
-  downloadFile(filename: string, content: string, mimeType?: string): void
+  /** Persists a text file for the user. Web: browser download; desktop: native save dialog. */
+  saveTextFile(filename: string, content: string, mimeType?: string): Promise<boolean>
+  /**
+   * Lets the user choose a local text file. Resolves null when the dialog is cancelled.
+   * Content larger than `maxBytes` rejects so callers can report it.
+   */
+  pickTextFile(options?: { maxBytes?: number }): Promise<{ name: string; content: string } | null>
   scheduleTimeout(handler: () => void, timeout: number): number
   clearTimeout(handle: number): void
 }

@@ -1,4 +1,4 @@
-import { Ellipsis, ListPlus, Moon, RotateCcw, Search, Sun, Trash2 } from "lucide-react"
+import { Download, Ellipsis, ListPlus, Moon, RotateCcw, Search, Sun, Trash2, Upload } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +15,8 @@ export function ListOptionsMenu({ onNewHeading }: { onNewHeading?: () => void })
   const navigate = useAppStore((state) => state.navigate)
   const openSearch = useAppStore((state) => state.openSearch)
   const confirmResetSample = useAppStore((state) => state.confirmResetSample)
+  const exportBackup = useAppStore((state) => state.exportBackup)
+  const importBackup = useAppStore((state) => state.importBackup)
 
   return (
     <DropdownMenu>
@@ -45,6 +47,15 @@ export function ListOptionsMenu({ onNewHeading }: { onNewHeading?: () => void })
         <DropdownMenuItem onSelect={() => navigate({ type: "trash" })}>
           <Trash2 />
           打开废纸篓
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => void exportBackup()}>
+          <Download />
+          导出备份…
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void importBackup()}>
+          <Upload />
+          导入备份…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

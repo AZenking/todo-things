@@ -71,16 +71,51 @@ export function createWebPlatform(options: PlatformOptions = {}): PlatformCapabi
         win.removeEventListener("focus", listener)
       }
     },
-    downloadFile(filename, content, mimeType = "application/json") {
-      if (!doc || !win || typeof URL === "undefined" || typeof Blob === "undefined") return
+    async saveTextFile(filename, content, mimeType = "application/json") {
+      if (!doc || !win || typeof URL === "undefined" || typeof Blob === "undefined") return false
       const docWithApis = doc.documentElement.ownerDocument
-      if (!docWithApis) return
+      if (!docWithApis) return false
       const url = URL.createObjectURL(new Blob([content], { type: mimeType }))
       const anchor = docWithApis.createElement("a")
       anchor.href = url
       anchor.download = filename
       anchor.click()
       URL.revokeObjectURL(url)
+      return true
+    },
+    async pickTextFile(options) {
+      if (!doc || !doc.documentElement.ownerDocument) return null
+      const docWithApis = doc.documentElement.ownerDocument
+      const input = docWithApis.createElement("input")
+      input.type = "file"
+      input.accept = ".json,application/json"
+      input.style.display = "none"
+      const promise = new Promise<{ name: string; content: string } | null>((resolve, reject) => {
+        let settled = false
+        const finish = (settle: () => void) => {
+          if (settled) return
+          settled = true
+          input.remove()
+          settle()
+        }
+        input.addEventListener("change", () => {
+          const file = input.files?.[0]
+          if (!file) return finish(() => resolve(null))
+          const maxBytes = options?.maxBytes
+          if (maxBytes !== undefined && file.size > maxBytes) {
+            return finish(() => reject(new Error(`备份文件超过大小限制（${maxBytes} 字节）`)))
+          }
+          file
+            .text()
+            .then((content) => finish(() => resolve({ name: file.name, content })))
+            .catch(() => finish(() => resolve(null)))
+        })
+        // Cancel fires no change event; `cancel` covers browsers that emit it.
+        input.addEventListener("cancel", () => finish(() => resolve(null)))
+        docWithApis.body.appendChild(input)
+        input.click()
+      })
+      return promise
     },
     scheduleTimeout(handler, timeout) {
       if (win) return win.setTimeout(handler, timeout)

@@ -13,7 +13,7 @@ import type {
   View,
 } from "@todo-things/core"
 import type { PlatformCapabilities } from "@todo-things/platform"
-import type { TodoStorage } from "@todo-things/storage"
+import type { StorageSnapshot, TodoStorage } from "@todo-things/storage"
 import type { StoreApi } from "zustand"
 
 export type PlannedChoice = "today" | "tonight" | "tomorrow" | "someday" | "anytime" | "date"
@@ -42,6 +42,11 @@ export interface StoreDeps {
   today?: () => string
   newId?: () => string
   seed?: () => SeedData
+  /**
+   * Decides whether a fresh (unseeded) database should be filled with sample data.
+   * Desktop uses this to offer a legacy-data migration instead of seeding first.
+   */
+  shouldAutoSeed?: () => Promise<boolean>
   saveDelayMs?: number
   draftCommitDelayMs?: number
 }
@@ -116,6 +121,14 @@ export interface AppStoreActions {
   openSearch: () => void
   closeSearch: () => void
   setMobileNavOpen: (open: boolean) => void
+  /** Commits an open draft, flushes pending writes, and resolves true when all data is persisted. */
+  flushForExit: () => Promise<boolean>
+  /** Replaces in-memory state with a storage snapshot (used after backup import/migration). */
+  applySnapshot: (snapshot: StorageSnapshot) => void
+  /** Exports a versioned backup of everything in local storage. Resolves false on failure. */
+  exportBackup: () => Promise<boolean>
+  /** Runs the backup import flow: pick, validate, preview conflicts, confirm, commit. */
+  importBackup: () => Promise<boolean>
   requestConfirm: (config: ConfirmConfig) => void
   closeConfirm: () => void
   confirmResetSample: () => void

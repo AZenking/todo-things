@@ -2,8 +2,10 @@ import { createStore } from "zustand"
 import { createSeedData, newId as createNewId, todayKey } from "@todo-things/core"
 import type { StoreContext, ResolvedDeps } from "./context"
 import { SaveCoordinator } from "./save-coordinator"
+import { createBackupActions } from "./slices/backup"
 import { createEditingActions } from "./slices/editing"
 import { createInitializationActions } from "./slices/initialization"
+import { createLifecycleActions } from "./slices/lifecycle"
 import { createNavigationActions } from "./slices/navigation"
 import { createPreferencesActions } from "./slices/preferences"
 import { createProjectActions } from "./slices/projects"
@@ -20,6 +22,7 @@ function resolveDeps(deps: StoreDeps): ResolvedDeps {
     today: deps.today ?? (() => todayKey()),
     newId: deps.newId ?? createNewId,
     seed: deps.seed ?? (() => createSeedData()),
+    shouldAutoSeed: deps.shouldAutoSeed ?? (async () => true),
     saveDelayMs: deps.saveDelayMs ?? 180,
     draftCommitDelayMs: deps.draftCommitDelayMs ?? 280,
   }
@@ -122,7 +125,9 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       searchOpen: false,
       mobileNavOpen: false,
       focusProjectTitleId: null,
+      ...createBackupActions(ctx),
       ...createInitializationActions(ctx),
+      ...createLifecycleActions(ctx),
       ...createPreferencesActions(ctx),
       ...createNavigationActions(ctx),
       ...createEditingActions(ctx),

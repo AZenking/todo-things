@@ -23,6 +23,7 @@ export class SaveCoordinator {
   private readonly queues = new Map<string, Promise<unknown>>()
   private readonly lastTasks = new Map<string, string>()
   private readonly lastProjects = new Map<string, string>()
+  private readonly failedKeys = new Set<string>()
   private lastSortOrders: string | null = null
 
   constructor(options: SaveCoordinatorOptions) {
@@ -30,6 +31,7 @@ export class SaveCoordinator {
   }
 
   prime(snapshot: StorageSnapshot): void {
+    this.failedKeys.clear()
     this.lastTasks.clear()
     for (const task of snapshot.tasks) this.lastTasks.set(task.id, JSON.stringify(task))
     this.lastProjects.clear()
@@ -85,6 +87,27 @@ export class SaveCoordinator {
     }
   }
 
+  /**
+   * Fires every pending debounced write immediately, waits for all queues to settle, and
+   * reports whether every tracked write (including earlier failed retries) succeeded.
+   * Used on desktop quit and Web background save so nothing pending is silently dropped.
+   */
+  async flushAll(): Promise<boolean> {
+    const flushed: Promise<boolean>[] = []
+    for (const key of [...this.timers.keys()]) {
+      this.clearTimer(key)
+      const separator = key.indexOf(":")
+      const kind = key.slice(0, separator)
+      const id = key.slice(separator + 1)
+      if (kind === "task") flushed.push(this.saveTaskNow(id))
+      else if (kind === "project") flushed.push(this.saveProjectNow(id))
+    }
+    await this.waitForIdle()
+    const results = await Promise.all(flushed.map((write) => write.catch(() => false)))
+    await this.waitForIdle()
+    return results.every((ok) => ok) && this.failedKeys.size === 0
+  }
+
   private async writeTaskSnapshot(taskId: string, snapshot: Task): Promise<boolean> {
     const key = this.timerKey("task", taskId)
     return this.enqueue(key, async () => {
@@ -93,8 +116,10 @@ export class SaveCoordinator {
       try {
         await this.options.storage.transaction((tx) => tx.putTask(clone(snapshot)))
         this.lastTasks.set(taskId, encoded)
+        this.failedKeys.delete(key)
         return true
       } catch (error) {
+        this.failedKeys.add(key)
         this.options.onTaskError(taskId, error)
         return false
       }
@@ -113,8 +138,10 @@ export class SaveCoordinator {
       try {
         await this.options.storage.transaction((tx) => tx.putTask(snapshot))
         this.lastTasks.set(taskId, encoded)
+        this.failedKeys.delete(this.timerKey("task", taskId))
         return true
       } catch (error) {
+        this.failedKeys.add(this.timerKey("task", taskId))
         this.options.onTaskError(taskId, error)
         return false
       }
@@ -148,8 +175,10 @@ export class SaveCoordinator {
       try {
         await this.options.storage.transaction((tx) => tx.putProject(snapshot))
         this.lastProjects.set(projectId, encoded)
+        this.failedKeys.delete(this.timerKey("project", projectId))
         return true
       } catch (error) {
+        this.failedKeys.add(this.timerKey("project", projectId))
         this.options.onProjectError(projectId, error)
         return false
       }
@@ -173,8 +202,10 @@ export class SaveCoordinator {
       try {
         await this.options.storage.transaction((tx) => tx.putSortOrders(clone(sortOrders)))
         this.lastSortOrders = encoded
+        this.failedKeys.delete("meta:sort")
         return true
       } catch {
+        this.failedKeys.add("meta:sort")
         return false
       }
     })
@@ -192,7 +223,10 @@ export class SaveCoordinator {
       .filter((queue): queue is Promise<unknown> => !!queue)
     if (pending.length > 0) await Promise.all(pending.map((queue) => queue.catch(() => undefined)))
     await this.options.storage.transaction((tx) => tx.deleteTasks(ids))
-    for (const id of ids) this.lastTasks.delete(id)
+    for (const id of ids) {
+      this.lastTasks.delete(id)
+      this.failedKeys.delete(this.timerKey("task", id))
+    }
   }
 
   /** Cancels debounced writes and waits for in-flight writes before a full replace (seed). */

@@ -1,6 +1,7 @@
 import { clone, type Heading, type Project } from "@todo-things/core"
 import type { StoreContext } from "../context"
 import type { AppStoreActions } from "../types"
+import { applyLoadedSnapshot } from "./backup"
 import { clearDraftTimer } from "./editing"
 
 export function createProjectActions(
@@ -75,34 +76,11 @@ export function createProjectActions(
         ctx.notify({ type: "error", message: "重置失败，请重试" })
         return
       }
-      ctx.coordinator.prime({
-        tasks: seed.tasks,
-        projects: seed.projects,
-        headings: seed.headings,
-        tags: seed.tags,
-        sortOrders: {},
-        seeded: true,
-      })
-      ctx.set({
-        tasks: seed.tasks,
-        projects: seed.projects,
-        headings: seed.headings,
-        tags: seed.tags,
-        sortOrders: {},
-        view: { type: "today" },
-        editingId: null,
-        draft: null,
-        selectedId: null,
-        editorError: null,
-        expandedAnytime: {},
-        undoStack: [],
-        moveDialogTaskId: null,
-        headingDialog: null,
-        confirmDialog: null,
-        focusProjectTitleId: null,
-        today: ctx.deps.today(),
-      })
-      ctx.notify({ type: "success", message: "已重置示例数据" })
+      applyLoadedSnapshot(
+        ctx,
+        { tasks: seed.tasks, projects: seed.projects, headings: seed.headings, tags: seed.tags, sortOrders: {}, seeded: true },
+        "已重置示例数据",
+      )
     },
   }
 }

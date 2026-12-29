@@ -194,6 +194,29 @@ export function defineStorageContract(options: StorageContractOptions): void {
       ).rejects.toBeTruthy()
     })
 
+    it("deletes projects, headings and tags by id inside a transaction", async () => {
+      const storage = await open()
+      await storage.transaction(async (tx) => {
+        await tx.putTask(sampleTask("t-1", "Task"))
+        await tx.putProject({ id: "p-1", name: "Project", notes: "", order: 0, createdAt: 1 })
+        await tx.putHeading({ id: "h-1", projectId: "p-1", name: "Heading", order: 0 })
+        await tx.putTag({ id: "tag-1", name: "Focus" })
+        await tx.setSeeded(true)
+      })
+      await storage.transaction(async (tx) => {
+        await tx.deleteProject("p-1")
+        await tx.deleteHeading("h-1")
+        await tx.deleteTag("tag-1")
+        await tx.deleteTask("t-1")
+      })
+      const snapshot = await storage.load()
+      expect(snapshot.tasks).toEqual([])
+      expect(snapshot.projects).toEqual([])
+      expect(snapshot.headings).toEqual([])
+      expect(snapshot.tags).toEqual([])
+      expect(snapshot.seeded).toBe(true)
+    })
+
     it("resets to sample data without leftovers and clears sort orders", async () => {
       const storage = await open()
       const seed = fixedSeed()

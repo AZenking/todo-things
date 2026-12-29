@@ -18,7 +18,8 @@ V3 工程版本 0.3.0 已有 8 个业务视图、原地编辑、日期选择、�
 - [x] **M4 持久化** Store 通过契约访问存储。旧 IndexedDB 升级后记录与排序一致。模拟写入失败、数据库不可用和删除失败，验证可恢复且无虚假成功提示。
   - 证据：`packages/storage/src/contract-suite.ts` 对 Dexie 实现运行 13 项测试全过（含事务回滚、写/删除失败抛错、数据库无法打开、重置示例），store 17 项测试覆盖串行保存、写失败保留内容并可重试、永久删除/清空废纸篓失败恢复列表、撤销失败保留栈、数据库不可用进入恢复状态且不写入示例数据；浏览器中预置旧 v1 数据（含 `meta.seeded` 与 `sortOrders`）加载新构建后任务/项目/分组/标签/检查项和 Today 排序保持一致；真实浏览器模拟 `put`/`delete` 失败与 `indexedDB` 缺失，验证重试、失败提示、恢复界面与不清库。
 - [ ] **M5 桌面接入** Tauri 2 可独立安装启动。先验证 WebView，再切换 SQLite。验证备份导入、原生窗口、权限范围和编辑后立即退出。桌面不注册 Service Worker，Web 不打入原生 API。
-  - 进行中：`apps/desktop` 独立端口 1420、正常加载、无 Service Worker/manifest、桌面隐藏模拟窗口按钮；Web 构建不含 Tauri API。`apps/desktop/src-tauri` 为 Tauri 2 工程（capabilities 仅 `core:default`），`cargo check` / `cargo build` 在 `--ignore-rust-version` 下通过（本机 rustc 1.94.1 低于传递依赖 `cargo-platform 0.3.5` 的 1.97 声明）。未完成：原生安装启动与窗口交互、退出前排空写入、备份导入、SQLite 适配器切换。
+  - 进行中。已完成并验证：MSRV 修复（Cargo.lock 固定 `cargo-platform 0.3.3`，rust-version 1.91 ≤ 本机 1.94.1，`cargo check`/`cargo build` 不再需要 `--ignore-rust-version`）；`pnpm tauri build --debug --no-bundle` 产出可运行二进制；真实启动 Tauri 窗口加载 WebView 与示例数据（截图），桌面 WKWebView 的 IndexedDB(Dexie) 读写正常；桌面 dist 无 SW/manifest，Web dist 含 PWA 且无 Tauri API；退出前排空（SaveCoordinator.flushAll + onCloseRequested 确认对话框，store 28 项测试）；备份导出/导入（带版本格式、结构/引用/日期/状态/排序校验、冲突预览、事务导入与数量核对，storage 契约 9 项 + store 6 项测试；浏览器实测导出下载、非法文件拒绝、冲突预览、确认导入后刷新保持）；`packages/storage-sqlite` 通过与 Dexie 相同的契约测试 9 项（node:sqlite），桌面经单一连接 SQLite 桥接执行同一 SQL；桌面首启迁移入口 planDesktopBoot 6 项测试，实测启动建库建表并检测到旧 Dexie 数据。
+  - 未验证（当时 Mac 锁屏，仅能在解锁后执行）：点击「导入旧数据」完成 Dexie→SQLite 实际切换；桌面原生文件对话框导入/导出点击流程；桌面编辑后立即退出再启动的数据保留；关闭窗口确认对话框交互；`.app`/`.dmg` 安装包（本环境用 `--no-bundle`）。
 - [ ] **M6 双端回归** 两种存储通过同一套契约测试。在 Mac 和 iPhone 主屏幕分别验证离线启动、编辑、重启与恢复。记录导入失败回退结果和移动端推送可行性。
   - 未开始：尚无第二套 SQLite 实现、Mac 安装包与 iPhone 主屏幕真机验证。
 

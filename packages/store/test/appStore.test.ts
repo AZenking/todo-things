@@ -358,3 +358,172 @@ describe("ordering, projects and tags", () => {
     expect(h.storage.tasks.get("t1")?.tagIds).toEqual([tag!.id])
   })
 })
+
+describe("backup export and import", () => {
+  it("exports a versioned backup containing every entity", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    await expect(h.store.getState().exportBackup()).resolves.toBe(true)
+    expect(h.platform.savedFiles).toHaveLength(1)
+    const saved = h.platform.savedFiles[0]!
+    expect(saved.filename).toMatch(/^todo-things-backup-\d{8}-\d{6}\.json$/)
+    const file = JSON.parse(saved.content)
+    expect(file.format).toBe("todo-things-backup")
+    expect(file.version).toBe(1)
+    expect(file.data.tasks).toHaveLength(1)
+    expect(file.data.seeded).toBe(true)
+  })
+
+  it("imports a valid backup into an empty database without confirmation", async () => {
+    h = createHarness({ tasks: [], seeded: false })
+    const seed = seedData()
+    const backup = {
+      format: "todo-things-backup",
+      version: 1,
+      exportedAt: "2026-12-29T00:00:00.000Z",
+      data: {
+        tasks: seed.tasks,
+        projects: seed.projects,
+        headings: seed.headings,
+        tags: seed.tags,
+        sortOrders: {},
+        seeded: true,
+      },
+    }
+    h.platform.pickFileResult = { name: "backup.json", content: JSON.stringify(backup) }
+    await expect(h.store.getState().importBackup()).resolves.toBe(true)
+    const state = h.store.getState()
+    expect(state.tasks).toHaveLength(seed.tasks.length)
+    expect(state.projects.map((project) => project.id)).toEqual(["proj-travel", "proj-work", "proj-empty"])
+    expect(state.confirmDialog).toBeNull()
+    expect(h.notices.at(-1)?.type).toBe("success")
+    expect(h.storage.tasks.size).toBe(seed.tasks.length)
+  })
+
+  it("rejects invalid backups without touching the database", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    h.platform.pickFileResult = { name: "backup.json", content: JSON.stringify({ format: "other" }) }
+    await expect(h.store.getState().importBackup()).resolves.toBe(false)
+    expect(h.storage.tasks.get("t1")).toBeTruthy()
+    expect(h.notices.at(-1)?.type).toBe("error")
+  })
+
+  it("previews conflicts and requires explicit confirmation when data exists", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    const replacement = makeTask({ id: "t1", title: "From backup" })
+    h.platform.pickFileResult = {
+      name: "backup.json",
+      content: JSON.stringify({
+        format: "todo-things-backup",
+        version: 1,
+        exportedAt: "2026-12-29T00:00:00.000Z",
+        data: {
+          tasks: [replacement],
+          projects: [],
+          headings: [],
+          tags: [],
+          sortOrders: {},
+          seeded: true,
+        },
+      }),
+    }
+    await expect(h.store.getState().importBackup()).resolves.toBe(true)
+    const dialog = h.store.getState().confirmDialog
+    expect(dialog).not.toBeNull()
+    expect(dialog?.danger).toBe(true)
+    expect(h.storage.tasks.get("t1")?.title).toBe("Task one")
+
+    dialog?.onConfirm()
+    await settle()
+    expect(h.storage.tasks.get("t1")?.title).toBe("From backup")
+    expect(h.store.getState().tasks.map((task) => task.id)).toEqual(["t1"])
+  })
+
+  it("rolls back the import when the storage transaction fails", async () => {
+    h = createHarness({ tasks: [], seeded: false })
+    const seed = seedData()
+    h.platform.pickFileResult = {
+      name: "backup.json",
+      content: JSON.stringify({
+        format: "todo-things-backup",
+        version: 1,
+        exportedAt: "2026-12-29T00:00:00.000Z",
+        data: {
+          tasks: seed.tasks,
+          projects: seed.projects,
+          headings: seed.headings,
+          tags: seed.tags,
+          sortOrders: {},
+          seeded: true,
+        },
+      }),
+    }
+    h.storage.failPutTag = new Error("disk failure")
+    await expect(h.store.getState().importBackup()).resolves.toBe(false)
+    expect(h.storage.tasks.size).toBe(0)
+    expect(h.notices.at(-1)?.message).toBe("导入失败，当前数据未改动")
+  })
+
+  it("reports an oversized or unreadable backup file", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    h.platform.pickFileResult = new Error("备份文件超过大小限制")
+    await expect(h.store.getState().importBackup()).resolves.toBe(false)
+    expect(h.notices.at(-1)?.type).toBe("error")
+  })
+})
+
+describe("flushForExit", () => {
+  it("flushes debounced writes immediately and reports success", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    h.store.getState().updateTask("t1", { title: "edited" })
+    expect(h.platform.pendingTimerCount()).toBe(1)
+    await expect(h.store.getState().flushForExit()).resolves.toBe(true)
+    expect(h.storage.tasks.get("t1")?.title).toBe("edited")
+    expect(h.platform.pendingTimerCount()).toBe(0)
+  })
+
+  it("reports failure while a write is failing and success after retry", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    h.storage.failPutTask = new Error("disk full")
+    h.store.getState().updateTask("t1", { title: "edited" })
+    await expect(h.store.getState().flushForExit()).resolves.toBe(false)
+
+    h.storage.failPutTask = null
+    const retryNotice = h.notices.find((notice) => notice.type === "error" && notice.action)
+    retryNotice?.action?.run()
+    await settle()
+    await expect(h.store.getState().flushForExit()).resolves.toBe(true)
+    expect(h.storage.tasks.get("t1")?.title).toBe("edited")
+  })
+
+  it("commits an open titled draft and persists it", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    h.store.getState().newTask()
+    h.store.getState().updateTask("new-1", { title: "draft title" })
+    await expect(h.store.getState().flushForExit()).resolves.toBe(true)
+    expect(h.storage.tasks.get("new-1")?.title).toBe("draft title")
+  })
+
+  it("refuses to flush an untitled draft that still has content", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    h.store.getState().newTask()
+    h.store.getState().updateTask("new-1", { notes: "content without title" })
+    await expect(h.store.getState().flushForExit()).resolves.toBe(false)
+    expect(h.storage.tasks.has("new-1")).toBe(false)
+  })
+
+  it("ignores an empty untitled draft and flushes cleanly", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    h.store.getState().newTask()
+    await expect(h.store.getState().flushForExit()).resolves.toBe(true)
+    expect(h.storage.tasks.has("new-1")).toBe(false)
+  })
+})

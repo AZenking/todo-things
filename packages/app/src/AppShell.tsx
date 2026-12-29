@@ -114,6 +114,23 @@ export function AppShell() {
     }
   }, [refreshToday])
 
+  // Best-effort persistence when the page goes away (refresh, tab close, background):
+  // flush pending saves now; they usually finish before teardown but cannot be awaited.
+  useEffect(() => {
+    const flush = () => {
+      void storeApi.getState().flushForExit()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush()
+    }
+    window.addEventListener("pagehide", flush)
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      window.removeEventListener("pagehide", flush)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [storeApi])
+
   const viewKey = view.type === "project" ? `project:${view.projectId}` : view.type
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
