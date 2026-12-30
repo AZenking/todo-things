@@ -25,13 +25,6 @@ export function InboxView() {
       <ViewHeader
         icon={<NavIcon name="inbox" className="size-7 md:size-[22px]" />}
         title="收件箱"
-        meta={
-          inboxTasks.length > 0 ? (
-            <span className="tabular-nums" aria-label={`未整理任务 ${inboxTasks.length} 个`}>
-              {inboxTasks.length}
-            </span>
-          ) : undefined
-        }
       />
 
       {list.length === 0 ? (

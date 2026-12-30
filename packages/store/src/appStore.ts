@@ -168,7 +168,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       visibleOrder: [],
       visibleOrderMap: {},
       clipboardTaskIds: [],
-      uiPrefs: { showTags: true, showAreas: true, showCalendarEvents: true },
+      uiPrefs: { showTags: false, showAreas: true, showCalendarEvents: true },
       recentSearches: [],
       convertDialogTaskId: null,
       settingsOpen: false,

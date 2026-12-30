@@ -36,7 +36,7 @@ export function LogbookView() {
       <ViewHeader
         icon={<NavIcon name="logbook" className="size-7 md:size-[22px]" />}
         title="日志簿"
-        right={<ListOptionsMenu />}
+        right={<ListOptionsMenu variant="nav" />}
       />
 
       {finished.length === 0 ? (

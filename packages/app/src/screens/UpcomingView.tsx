@@ -36,7 +36,7 @@ export function UpcomingView() {
       <ViewHeader
         icon={<NavIcon name="upcoming" className="size-7 md:size-[22px]" />}
         title="计划"
-        right={<ListOptionsMenu />}
+        right={<ListOptionsMenu variant="nav" />}
       />
 
       {dates.length === 0 ? (

@@ -149,7 +149,7 @@ export function AreaView({ areaId }: { areaId: string }) {
       {directTasks.length > 0 ? (
         <TaskList tasks={directTasks} view={view} groupKey={`area:${area.id}`} />
       ) : (
-        !editingId && <NewTaskGhost label="新建待办事项" onClick={() => createTask()} />
+        !editingId && <NewTaskGhost label="新建待办事项" desktop onClick={() => createTask()} />
       )}
 
       <section className="mt-8" data-testid="area-projects">
@@ -185,7 +185,7 @@ export function AreaView({ areaId }: { areaId: string }) {
         )}
       </section>
 
-      {!editingId && (
+      {!editingId && directTasks.length === 0 && (
         <div className="mt-1 hidden md:block">
           <NewTaskGhost onClick={() => createTask()} />
         </div>

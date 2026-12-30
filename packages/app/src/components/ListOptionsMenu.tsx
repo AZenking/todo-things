@@ -18,19 +18,27 @@ import {
   DropdownMenuTrigger,
 } from "@todo-things/ui"
 import { cn } from "@todo-things/ui"
-import { useAppStore } from "@/store"
+import { useAppStore, usePlatform } from "@/store"
 
 export function ListOptionsMenu({
   onNewHeading,
   onDeleteArea,
   onManageTags,
+  variant = "page",
 }: {
   onNewHeading?: () => void
   /** Present on area pages: confirm-then-delete flow for the current area. */
   onDeleteArea?: () => void
   /** Present on area pages: opens the container tag picker. */
   onManageTags?: () => void
+  /**
+   * "nav" hides the trigger on the desktop shell (native menu bar owns those actions,
+   * matching Things 3); "page" (project/area/tag/trash) always shows.
+   */
+  variant?: "nav" | "page"
 }) {
+  const platform = usePlatform()
+  if (variant === "nav" && platform.isDesktop) return null
   const theme = useAppStore((state) => state.theme)
   const toggleTheme = useAppStore((state) => state.toggleTheme)
   const navigate = useAppStore((state) => state.navigate)

@@ -27,6 +27,18 @@ function ThemeToaster() {
 const root = document.getElementById("root")
 if (!root) throw new Error("Root element missing")
 
+// TEMP DIAGNOSTIC: surface render crashes through the Rust stderr pipe.
+window.addEventListener("error", (event) => {
+  void import("@tauri-apps/api/core")
+    .then(({ invoke }) => invoke("debug_log", { message: `window error: ${event.message} @ ${(event.filename || "").split("/").pop()}:${event.lineno}` }))
+    .catch(() => {})
+})
+window.addEventListener("unhandledrejection", (event) => {
+  void import("@tauri-apps/api/core")
+    .then(({ invoke }) => invoke("debug_log", { message: `unhandled rejection: ${String(event.reason).slice(0, 200)}` }))
+    .catch(() => {})
+})
+
 // Exit drain (ARCHITECTURE §4.3): wait for the pending-write queue before the app goes
 // away — on the window close button and on quit gestures (Cmd+Q, Dock menu) alike — and
 // let the user cancel when a write failed, so nothing is dropped silently.

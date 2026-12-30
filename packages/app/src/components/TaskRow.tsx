@@ -48,9 +48,15 @@ export function TaskRow({
 
   const isOpenTask = task.status === "open"
   const context = taskContext(task, view, projects)
+  const contextName = context?.trim()
+  // Same-name tag vs project (e.g. project 工作 + tag 工作) renders once, prefer the
+  // dotted tag: Things shows one visual token per name.
   const taskTags = task.tagIds
     .map((id) => tags.find((tag) => tag.id === id))
-    .filter((tag): tag is Tag => !!tag)
+    .filter(
+      (tag): tag is Tag =>
+        !!tag && !(contextName && tag.name.trim() === contextName),
+    )
   const checklistItems = task.checklist.filter((item) => item.text.trim().length > 0)
   const checklistDone = checklistItems.filter((item) => item.done).length
   const checklistTotal = checklistItems.length
@@ -64,7 +70,7 @@ export function TaskRow({
       {taskTags.map((tag) => (
         <span
           key={tag.id}
-          className="inline-flex items-center gap-1.5 rounded-[5px] bg-hover px-[7px] py-px text-[13px] font-normal leading-[18px] text-muted"
+          className="inline-flex items-center gap-1.5 text-[13px] font-normal leading-[18px] text-muted"
         >
           <TagDot color={tag.color} />
           {tag.name}
@@ -140,7 +146,7 @@ export function TaskRow({
         }
       }}
       className={cn(
-        "group flex min-h-[52px] items-start rounded-md py-2.5 outline-none md:min-h-[30px] md:py-0",
+        "group flex min-h-[52px] items-start rounded-md py-2.5 outline-none md:min-h-[28px] md:py-0",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         isOpenTask && "cursor-default hover:bg-hover",
         selected && "bg-selected",
@@ -176,7 +182,7 @@ export function TaskRow({
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span
             className={cn(
-              "break-words text-[17px] font-medium leading-[26px] text-ink [overflow-wrap:anywhere] md:text-[14px] md:leading-[21px]",
+              "break-words text-[17px] font-medium leading-[26px] text-ink [overflow-wrap:anywhere] md:text-[15px] md:font-normal md:leading-[22px]",
               task.status === "canceled" && "text-muted line-through",
               task.status === "deleted" && "text-muted",
             )}
@@ -208,7 +214,7 @@ export function TaskRow({
           )}
         </div>
         {context && (
-          <div className="break-words text-[14px] font-normal leading-5 text-muted md:text-[13px] md:leading-5">
+          <div className="break-words text-[14px] font-normal leading-5 text-muted md:hidden">
             {context}
           </div>
         )}

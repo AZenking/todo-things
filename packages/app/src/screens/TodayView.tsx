@@ -6,7 +6,6 @@ import { NewTaskGhost } from "@/components/NewTaskGhost"
 import { TaskList } from "@/components/TaskList"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon } from "@todo-things/ui"
-import { headerDateText } from "@todo-things/core"
 import type { View } from "@todo-things/core"
 import { isEveningTask, isTodayTask, sortTasks } from "@todo-things/core"
 import { useAppStore } from "@/store"
@@ -50,8 +49,7 @@ export function TodayView() {
       <ViewHeader
         icon={<NavIcon name="today" className="size-7 md:size-[22px]" />}
         title="今天"
-        meta={headerDateText(today)}
-        right={<ListOptionsMenu />}
+        right={<ListOptionsMenu variant="nav" />}
       />
 
       {total === 0 ? (

@@ -10,19 +10,31 @@ function byTagOrder(a: Tag, b: Tag): number {
   return oa - ob || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 }
 
-/** Device-local UI prefs (sidebar sections); corrupt values fall back to defaults. */
+/**
+ * Device-local UI prefs (sidebar sections); corrupt values fall back to defaults.
+ * Phase 6 style parity: the sidebar hides the tags section and the 新建项目 placeholder
+ * by default (Things 3 look). Prefs written before that phase contain the old default
+ * `{showTags:true,showAreas:true}` with no showCalendarEvents key — migrate them to the
+ * new default so an untouched install gets the Things-like sidebar. A user who flips
+ * any toggle afterwards writes the new key shape and their explicit values stick.
+ */
 function loadUiPrefs(ctx: StoreContext): UiPrefs {
+  const isNewShape = (raw: string): boolean => raw.includes("showCalendarEvents")
   try {
     const raw = ctx.deps.platform.getSetting?.("todo-things-ui-prefs") ?? null
-    if (!raw) return { showTags: true, showAreas: true, showCalendarEvents: true }
+    if (!raw) return { showTags: false, showAreas: true, showCalendarEvents: true }
     const parsed = JSON.parse(raw) as Partial<UiPrefs>
+    if (!isNewShape(raw)) {
+      // Legacy untouched default → new Things-like default.
+      return { showTags: false, showAreas: parsed.showAreas !== false, showCalendarEvents: true }
+    }
     return {
-      showTags: parsed.showTags !== false,
+      showTags: parsed.showTags === true,
       showAreas: parsed.showAreas !== false,
       showCalendarEvents: parsed.showCalendarEvents !== false,
     }
   } catch {
-    return { showTags: true, showAreas: true, showCalendarEvents: true }
+    return { showTags: false, showAreas: true, showCalendarEvents: true }
   }
 }
 

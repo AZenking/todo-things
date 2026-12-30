@@ -1,14 +1,23 @@
 import { cn } from "@todo-things/ui"
+import { useIsMobile } from "@/hooks/useMediaQuery"
 
 export function NewTaskGhost({
   label = "新建待办事项",
   onClick,
   className,
+  /** Render on desktop too — reserved for EMPTY lists (DESIGN 空项目 discoverability). */
+  desktop = false,
 }: {
   label?: string
   onClick: () => void
   className?: string
+  desktop?: boolean
 }) {
+  // Things 3 shows no placeholder row under populated lists on desktop (creation via
+  // bottom +/⌘N/Enter). Empty lists keep one ghost row for discoverability (DESIGN
+  // 「空项目显示新建待办事项」), and mobile keeps them as the touch entry point.
+  const isMobile = useIsMobile()
+  if (!isMobile && !desktop) return null
   return (
     <button
       type="button"

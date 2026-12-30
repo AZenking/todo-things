@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChevronRight, Moon, Plus, Settings, Sun } from "lucide-react"
+import { ChevronRight, Plus, Settings } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -7,7 +7,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@todo-things/ui"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@todo-things/ui"
 import { NavIcon, ProgressRing, TagDot, type NavIconName } from "@todo-things/ui"
 import type { View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
@@ -27,9 +26,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const projects = useAppStore((state) => state.projects)
   const areas = useAppStore((state) => state.areas)
   const tags = useAppStore((state) => state.tags)
-  const theme = useAppStore((state) => state.theme)
   const navigate = useAppStore((state) => state.navigate)
-  const toggleTheme = useAppStore((state) => state.toggleTheme)
   const createProject = useAppStore((state) => state.createProject)
   const createArea = useAppStore((state) => state.createArea)
   const openSettings = useAppStore((state) => state.openSettings)
@@ -41,7 +38,11 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const [collapsedAreas, setCollapsedAreas] = useState<Record<string, boolean>>({})
 
   const inboxCount = tasks.filter(isInboxTask).length
-  const standaloneProjects = projects.filter((project) => !project.areaId)
+  // Things 3 has no persistent "新建项目" placeholder row: hide unnamed seed/demo
+  // projects in the sidebar; creation stays in the 新建列表 menu.
+  const namedProjects = (list: typeof projects) =>
+    list.filter((project) => project.name.trim().length > 0)
+  const standaloneProjects = namedProjects(projects.filter((project) => !project.areaId))
 
   const go = (next: View) => {
     navigate(next)
@@ -50,7 +51,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
   const itemClass = (active: boolean) =>
     cn(
-      "flex h-11 w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-[17px] leading-6 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:h-6 md:px-[7px] md:text-[14px] md:leading-5",
+      "flex h-11 w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-[17px] leading-6 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:h-7 md:px-2 md:text-[14px] md:leading-5",
       active ? "bg-selected" : "hover:bg-line",
     )
 
@@ -138,9 +139,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         {!collapsed && (
           <div>
-            {projects
-              .filter((project) => project.areaId === areaId)
-              .map((project) =>
+            {namedProjects(projects.filter((project) => project.areaId === areaId)).map((project) =>
                 renderProjectRow(
                   project.id,
                   project.name.trim(),
@@ -216,7 +215,12 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   )
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-sidebar">
+    <>
+      {platform.isDesktop && (
+        // macOS overlay titlebar: reserve the traffic-light strip (web draws its own).
+        <div className="h-[44px] shrink-0" aria-hidden="true" />
+      )}
+      <div className="flex h-full min-h-0 flex-1 flex-col bg-sidebar">
       {!platform.isDesktop && (
         <div
           className="hidden h-[60px] shrink-0 items-start gap-[9px] pl-[19px] pt-[19px] md:flex"
@@ -308,26 +312,10 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         {newListMenu}
 
         <div className="ml-auto flex items-center gap-0.5">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="切换主题"
-                className="inline-flex size-11 items-center justify-center rounded-md text-muted outline-none hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:size-8"
-                onClick={toggleTheme}
-              >
-                {theme === "dark" ? (
-                  <Sun className="size-[15px]" strokeWidth={1.8} />
-                ) : (
-                  <Moon className="size-[15px]" strokeWidth={1.8} />
-                )}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>切换主题</TooltipContent>
-          </Tooltip>
           {settingsMenu}
         </div>
       </div>
     </div>
+  </>
   )
 }

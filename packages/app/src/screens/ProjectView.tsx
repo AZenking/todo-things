@@ -199,9 +199,13 @@ export function ProjectView({ projectId }: { projectId: string }) {
         </section>
       ))}
 
-      {!editingId && (
+      {!editingId && ungroupedBase.length === 0 && headingGroups.length === 0 && (
         <div className="mt-1 hidden md:block">
-          <NewTaskGhost onClick={() => createTask()} />
+          <NewTaskGhost
+            desktop
+            label="新建待办事项"
+            onClick={() => createTask()}
+          />
         </div>
       )}
     </>

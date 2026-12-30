@@ -31,7 +31,7 @@ export function SomedayView() {
       <ViewHeader
         icon={<NavIcon name="someday" className="size-7 md:size-[22px]" />}
         title="某天"
-        right={<ListOptionsMenu />}
+        right={<ListOptionsMenu variant="nav" />}
       />
 
       {list.length === 0 ? (
