@@ -1,4 +1,4 @@
-import { CheckSquare, Copy, CornerUpLeft, Ellipsis, Folder, RotateCcw, Trash2, X } from "lucide-react"
+import { CalendarDays, Check, CheckSquare, Copy, CornerUpLeft, Ellipsis, Folder, Moon, RotateCcw, Sunset, Trash2, X } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,11 +21,36 @@ export function TaskMenuItems({ task }: { task: Task }) {
   const deleteTask = useAppStore((state) => state.deleteTask)
   const restoreTask = useAppStore((state) => state.restoreTask)
   const confirmPermanentDelete = useAppStore((state) => state.confirmPermanentDelete)
+  const completeTask = useAppStore((state) => state.completeTask)
+  const scheduleTask = useAppStore((state) => state.scheduleTask)
 
   return (
     <>
       {task.status === "open" && (
         <>
+          {/* Things 3 row menu leads with 完成 and the quick When entries; the date
+              pickers stay in the editor (INTERACTION: row menu is single-click ops). */}
+          <DropdownMenuItem onSelect={() => completeTask(task.id)}>
+            <Check />
+            标记为已完成
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => scheduleTask(task.id, "today")}>
+            <CalendarDays />
+            计划到今天
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => scheduleTask(task.id, "tonight")}>
+            <Sunset />
+            计划到今晚
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => scheduleTask(task.id, "tomorrow")}>
+            <Moon />
+            计划到明天
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => scheduleTask(task.id, "someday")}>
+            <CalendarDays />
+            移到某天
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => openMoveDialog(task.id)}>
             <Folder />
             移动到…

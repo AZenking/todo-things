@@ -252,8 +252,14 @@ export interface AppStoreActions {
    * the op is immune to selection changes made while the dialog is open.
    */
   batchMove: (target: { projectId: string | null; areaId: string | null; headingId: string | null }, ids?: string[]) => boolean
-  batchSchedule: (choice: PlannedChoice, date?: string) => boolean
-  batchAddTag: (tagId: string) => boolean
+  /**
+   * Batch reschedule; ids default to the current selection. Explicit ids let a
+   * drag-drop onto a sidebar destination move exactly the dragged rows even when
+   * the selection holds others.
+   */
+  batchSchedule: (choice: PlannedChoice, date?: string, ids?: string[]) => boolean
+  /** Batch tag add; ids default to the current selection (see batchSchedule). */
+  batchAddTag: (tagId: string, ids?: string[]) => boolean
   /** Duplicates the given tasks right after each original; resolves the count created. */
   duplicateTasks: (ids: string[]) => number
   /** ⌘C: remembers selected task ids in the internal clipboard. */

@@ -5,6 +5,7 @@ import { Button, TooltipProvider, cn } from "@todo-things/ui"
 import { BottomDock } from "@/components/BottomDock"
 import { MobileToolbar } from "@/components/MobileToolbar"
 import { SidebarNav } from "@/components/SidebarNav"
+import { TaskDragRoot } from "@/components/TaskDragRoot"
 import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog"
 import { ConvertDialog } from "@/components/dialogs/ConvertDialog"
 import { SettingsDialog } from "@/components/dialogs/SettingsDialog"
@@ -373,9 +374,10 @@ export function AppShell() {
 
   return (
     <TooltipProvider delayDuration={350}>
-      <div className="flex h-dvh w-full overflow-hidden bg-canvas font-sans text-ink antialiased">
-        <WindowDragStrip />
-        <aside className="hidden shrink-0 border-r border-line bg-sidebar md:flex md:w-[clamp(204px,25.67vw,240px)] md:flex-col">
+      <TaskDragRoot>
+        <div className="flex h-dvh w-full overflow-hidden bg-canvas font-sans text-ink antialiased">
+          <WindowDragStrip />
+          <aside className="hidden shrink-0 border-r border-line bg-sidebar md:flex md:w-[clamp(204px,25.67vw,240px)] md:flex-col">
           <SidebarNav />
         </aside>
 
@@ -392,19 +394,20 @@ export function AppShell() {
           </article>
         </main>
 
-        <BottomDock />
-        <FloatingNewButton />
+          <BottomDock />
+          <FloatingNewButton />
 
-        <ConfirmDialog />
-        <MoveDialog />
-        <HeadingDialog />
-        <SearchDialog />
-        <TagManagerDialog />
-        <ConvertDialog />
-        <SettingsDialogBridge />
-        <MobileNavDialog />
-        <SelectionBar />
-      </div>
+          <ConfirmDialog />
+          <MoveDialog />
+          <HeadingDialog />
+          <SearchDialog />
+          <TagManagerDialog />
+          <ConvertDialog />
+          <SettingsDialogBridge />
+          <MobileNavDialog />
+          <SelectionBar />
+        </div>
+      </TaskDragRoot>
     </TooltipProvider>
   )
 }

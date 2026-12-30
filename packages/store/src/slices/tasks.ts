@@ -424,8 +424,20 @@ export function createTaskActions(
       const state = ctx.get()
       const previous = state.sortOrders[key] ?? []
       const rest = previous.filter((id) => !ids.includes(id))
-      const nextOrders: SortOrders = { ...state.sortOrders, [key]: [...ids, ...rest] }
-      ctx.set({ sortOrders: nextOrders })
+      const order = [...ids, ...rest]
+      const changed =
+        previous.length !== order.length || previous.some((id, index) => id !== order[index])
+      const nextOrders: SortOrders = { ...state.sortOrders, [key]: order }
+      ctx.set((current) => ({
+        sortOrders: nextOrders,
+        // One ⌘Z reverts a drag reorder (Things 3: undo restores the pre-drag order).
+        undoStack: changed
+          ? [
+              ...current.undoStack.slice(-19),
+              { label: "已调整顺序", tasks: [], sortOrders: { [key]: previous } },
+            ]
+          : current.undoStack,
+      }))
       saveSortOrdersOrRevert(nextOrders, state.sortOrders)
     },
   }

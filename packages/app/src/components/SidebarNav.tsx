@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
+import { useDroppable } from "@dnd-kit/core"
 import { ChevronRight, Plus, Settings } from "lucide-react"
 import {
   DropdownMenu,
@@ -10,8 +11,28 @@ import {
 import { NavIcon, ProgressRing, TagDot, type NavIconName } from "@todo-things/ui"
 import type { View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
-import { areaProgress, isInboxTask, projectProgress } from "@todo-things/core"
+import { areaProgress, isDeadlineActive, isInboxTask, isTodayTask, projectProgress } from "@todo-things/core"
 import { useAppStore, useAppStoreApi, usePlatform } from "@/store"
+
+/**
+ * Drop zone for drag-and-drop from the task list (Things 3: a row dropped on a
+ * sidebar destination moves/schedules/tags it). The wrapper only supplies the
+ * dnd-kit ref and the drop highlight; row markup and clicks stay unchanged.
+ */
+function SidebarDropTarget({
+  id,
+  children,
+}: {
+  id: string
+  children: ReactNode | ((isOver: boolean) => ReactNode)
+}) {
+  const { isOver, setNodeRef } = useDroppable({ id })
+  return (
+    <div ref={setNodeRef}>
+      {typeof children === "function" ? children(isOver) : children}
+    </div>
+  )
+}
 
 const NAV_ITEMS: { view: View; label: string; icon: NavIconName }[] = [
   { view: { type: "today" }, label: "今天", icon: "today" },
@@ -23,6 +44,7 @@ const NAV_ITEMS: { view: View; label: string; icon: NavIconName }[] = [
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const view = useAppStore((state) => state.view)
   const tasks = useAppStore((state) => state.tasks)
+  const today = useAppStore((state) => state.today)
   const projects = useAppStore((state) => state.projects)
   const areas = useAppStore((state) => state.areas)
   const tags = useAppStore((state) => state.tags)
@@ -49,11 +71,20 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     onNavigate?.()
   }
 
+  // 今天 badge (实测 #3): red = 到期/逾期, gray = total today count.
+  const todayTasks = tasks.filter((task) => isTodayTask(task, today))
+  const todayDangerCount = todayTasks.filter((task) => isDeadlineActive(task, today)).length
+  // 废纸篓 appears in the sidebar only while it is non-empty (Things 3 实测 #4).
+  const trashCount = tasks.reduce((n, task) => (task.status === "deleted" ? n + 1 : n), 0)
+
   const itemClass = (active: boolean) =>
     cn(
       "flex h-11 w-full min-w-0 items-center gap-1.5 rounded-lg px-2 text-left text-[17px] leading-6 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:h-7 md:px-2 md:text-[14px] md:leading-5",
       active ? "bg-selected" : "hover:bg-line",
     )
+  // A row lights up while a dragged task hovers it (Things 3 drop feedback).
+  const dropClass = (isOver: boolean | undefined) =>
+    isOver ? "bg-selected outline-2 -outline-offset-2 outline-accent" : undefined
 
   const renderNavItem = (
     key: string,
@@ -62,26 +93,32 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     active: boolean,
     onClick: () => void,
     count?: number,
+    isOver?: boolean,
+    dangerCount?: number,
   ) => (
     <button
       key={key}
       type="button"
       data-view={key}
       aria-current={active ? "page" : undefined}
-      className={cn(itemClass(active), "font-semibold")}
+      className={cn(itemClass(active), "font-semibold", dropClass(isOver))}
       onClick={onClick}
     >
       <NavIcon name={icon} size={18} className="md:size-4" />
       <span className="truncate">{label}</span>
-      {count !== undefined && count > 0 && (
-        <span className="ml-auto pr-1 text-[13px] leading-5 tabular-nums text-muted opacity-70">
-          {count}
-        </span>
-      )}
+      <span className="ml-auto flex items-center gap-1.5 pr-1 text-[13px] leading-5 tabular-nums">
+        {/* 今天 badge mirrors Things 3: red = 到期/逾期 deadlines, gray = day total. */}
+        {dangerCount !== undefined && dangerCount > 0 && (
+          <span className="font-semibold text-danger">{dangerCount}</span>
+        )}
+        {count !== undefined && count > 0 && (
+          <span className="text-muted opacity-70">{count}</span>
+        )}
+      </span>
     </button>
   )
 
-  const renderProjectRow = (projectId: string, name: string, active: boolean, indented: boolean) => {
+  const renderProjectRow = (projectId: string, name: string, active: boolean, indented: boolean, isOver?: boolean) => {
     const progress = projectProgress(tasks, projectId)
     return (
       <button
@@ -90,7 +127,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         data-project-id={projectId}
         aria-current={active ? "page" : undefined}
         title={name || "新建项目"}
-        className={cn(itemClass(active), "font-normal", indented && "pl-[26px] md:pl-[22px]")}
+        className={cn(itemClass(active), "font-normal", indented && "pl-[26px] md:pl-[22px]", dropClass(isOver))}
         onClick={() => go({ type: "project", projectId })}
       >
         <ProgressRing done={progress.done} total={progress.total} size={16} className="text-accent md:size-4" />
@@ -99,13 +136,13 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     )
   }
 
-  const renderAreaRow = (areaId: string, name: string, active: boolean, collapsed: boolean) => {
+  const renderAreaRow = (areaId: string, name: string, active: boolean, collapsed: boolean, isOver?: boolean) => {
     const progress = areaProgress(tasks, areaId, projects)
     const childCount = projects.filter((project) => project.areaId === areaId).length
     return (
       <div key={areaId}>
         <div
-          className={cn(itemClass(active), "group/area font-normal", name ? undefined : "text-hint")}
+          className={cn(itemClass(active), "group/area font-normal", name ? undefined : "text-hint", dropClass(isOver))}
         >
           <button
             type="button"
@@ -139,14 +176,19 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         {!collapsed && (
           <div>
-            {namedProjects(projects.filter((project) => project.areaId === areaId)).map((project) =>
-                renderProjectRow(
-                  project.id,
-                  project.name.trim(),
-                  view.type === "project" && view.projectId === project.id,
-                  true,
-                ),
-              )}
+            {namedProjects(projects.filter((project) => project.areaId === areaId)).map((project) => (
+              <SidebarDropTarget key={`drop-${project.id}`} id={`sidebar:project:${project.id}`}>
+                {(isOver) =>
+                  renderProjectRow(
+                    project.id,
+                    project.name.trim(),
+                    view.type === "project" && view.projectId === project.id,
+                    true,
+                    isOver,
+                  )
+                }
+              </SidebarDropTarget>
+            ))}
           </div>
         )}
       </div>
@@ -245,41 +287,74 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         </div>
 
         <div className="mb-4 flex flex-col">
-          {NAV_ITEMS.map((item) =>
-            renderNavItem(
-              item.view.type,
-              item.label,
-              item.icon,
-              view.type === item.view.type,
-              () => go(item.view),
-            ),
-          )}
+          {NAV_ITEMS.map((item) => {
+            // 今天/随时/某天 accept dropped tasks (schedule); 计划 has no drop meaning.
+            if (item.view.type === "upcoming") {
+              return renderNavItem(
+                item.view.type,
+                item.label,
+                item.icon,
+                view.type === item.view.type,
+                () => go(item.view),
+              )
+            }
+            return (
+              <SidebarDropTarget key={`drop-${item.view.type}`} id={`sidebar:view:${item.view.type}`}>
+                {(isOver) =>
+                  renderNavItem(
+                    item.view.type,
+                    item.label,
+                    item.icon,
+                    view.type === item.view.type,
+                    () => go(item.view),
+                    undefined,
+                    isOver,
+                    item.view.type === "today" ? todayDangerCount : undefined,
+                  )
+                }
+              </SidebarDropTarget>
+            )
+          })}
         </div>
 
         <div className="mb-4">
           {renderNavItem("logbook", "日志簿", "logbook", view.type === "logbook", () =>
             go({ type: "logbook" }),
           )}
+          {trashCount > 0 &&
+            renderNavItem("trash", "废纸篓", "trash", view.type === "trash", () =>
+              go({ type: "trash" }),
+            )}
         </div>
 
         <div className="flex flex-col">
           {uiPrefs.showAreas &&
-            areas.map((area) =>
-              renderAreaRow(
-                area.id,
-                area.name.trim(),
-                view.type === "area" && view.areaId === area.id,
-                collapsedAreas[area.id] ?? false,
-              ),
-            )}
-          {standaloneProjects.map((project) =>
-            renderProjectRow(
-              project.id,
-              project.name.trim(),
-              view.type === "project" && view.projectId === project.id,
-              false,
-            ),
-          )}
+            areas.map((area) => (
+              <SidebarDropTarget key={`drop-${area.id}`} id={`sidebar:area:${area.id}`}>
+                {(isOver) =>
+                  renderAreaRow(
+                    area.id,
+                    area.name.trim(),
+                    view.type === "area" && view.areaId === area.id,
+                    collapsedAreas[area.id] ?? false,
+                    isOver,
+                  )
+                }
+              </SidebarDropTarget>
+            ))}
+          {standaloneProjects.map((project) => (
+            <SidebarDropTarget key={`drop-${project.id}`} id={`sidebar:project:${project.id}`}>
+              {(isOver) =>
+                renderProjectRow(
+                  project.id,
+                  project.name.trim(),
+                  view.type === "project" && view.projectId === project.id,
+                  false,
+                  isOver,
+                )
+              }
+            </SidebarDropTarget>
+          ))}
         </div>
 
         {uiPrefs.showTags && tags.length > 0 && (
@@ -290,18 +365,22 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
             {tags.map((tag) => {
               const active = view.type === "tag" && view.tagId === tag.id
               return (
-                <button
-                  key={tag.id}
-                  type="button"
-                  data-tag-id={tag.id}
-                  aria-current={active ? "page" : undefined}
-                  title={tag.name}
-                  className={cn(itemClass(active), "font-normal")}
-                  onClick={() => go({ type: "tag", tagId: tag.id })}
-                >
-                  <TagDot color={tag.color} />
-                  <span className="truncate">{tag.name}</span>
-                </button>
+                <SidebarDropTarget key={`drop-${tag.id}`} id={`sidebar:tag:${tag.id}`}>
+                  {(isOver) => (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      data-tag-id={tag.id}
+                      aria-current={active ? "page" : undefined}
+                      title={tag.name}
+                      className={cn(itemClass(active), "font-normal", dropClass(isOver))}
+                      onClick={() => go({ type: "tag", tagId: tag.id })}
+                    >
+                      <TagDot color={tag.color} />
+                      <span className="truncate">{tag.name}</span>
+                    </button>
+                  )}
+                </SidebarDropTarget>
               )
             })}
           </div>

@@ -1,10 +1,11 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { EmptyState } from "@/components/EmptyState"
 import { ListOptionsMenu } from "@/components/ListOptionsMenu"
 import { TaskList } from "@/components/TaskList"
+import { TagFilterRow } from "@/components/TagFilterRow"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon } from "@todo-things/ui"
-import { dateText, timestampToKey } from "@todo-things/core"
+import { dateText, effectiveTagIds, logbookFilterTagIds, timestampToKey } from "@todo-things/core"
 import type { Task, View } from "@todo-things/core"
 import { useAppStore } from "@/store"
 
@@ -14,13 +15,24 @@ function finishedAt(task: Task): number {
 
 export function LogbookView() {
   const tasks = useAppStore((state) => state.tasks)
+  const projects = useAppStore((state) => state.projects)
+  const areas = useAppStore((state) => state.areas)
+  const tags = useAppStore((state) => state.tags)
   const today = useAppStore((state) => state.today)
   const navigate = useAppStore((state) => state.navigate)
+  // Per-visit filter like the project page: entering the logbook starts unfiltered.
+  const [filterTagId, setFilterTagId] = useState<string | null>(null)
 
   const view = useMemo<View>(() => ({ type: "logbook" }), [])
-  const finished = tasks
+  const finishedAll = tasks
     .filter((task) => task.status === "completed" || task.status === "canceled")
     .sort((a, b) => finishedAt(b) - finishedAt(a))
+  const filterTags = filterTagId
+    ? tags.filter((tag) => tag.id === filterTagId)
+    : tags.filter((tag) => logbookFilterTagIds(finishedAll, projects, areas, tags).includes(tag.id))
+  const finished = filterTagId
+    ? finishedAll.filter((task) => effectiveTagIds(task, projects, areas).includes(filterTagId))
+    : finishedAll
 
   const groups = new Map<string, Task[]>()
   for (const task of finished) {
@@ -38,6 +50,8 @@ export function LogbookView() {
         title="日志簿"
         right={<ListOptionsMenu variant="nav" />}
       />
+
+      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
 
       {finished.length === 0 ? (
         <EmptyState

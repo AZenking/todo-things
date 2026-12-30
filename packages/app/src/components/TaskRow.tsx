@@ -34,12 +34,18 @@ export function TaskRow({
   dragHandleProps,
   planBadgeDate,
   selected = false,
+  dim = false,
+  forcePlanBadge = false,
 }: {
   task: Task
   view: View
   dragHandleProps?: DragHandleProps
   planBadgeDate?: string
   selected?: boolean
+  /** 隐藏稍后项 rows: Things renders parked/future tasks grayed in place. */
+  dim?: boolean
+  /** Show the 📅 计划 badge for any planned date (later-items list). */
+  forcePlanBadge?: boolean
 }) {
   const projects = useAppStore((state) => state.projects)
   const tags = useAppStore((state) => state.tags)
@@ -68,7 +74,8 @@ export function TaskRow({
   const checklistTotal = checklistItems.length
   const hasNote = task.notes.trim().length > 0
   const due = task.deadlineDate ? deadlineInfo(task.deadlineDate, today) : null
-  const showPlanBadge = !!planBadgeDate && task.plannedDate === planBadgeDate
+  const showPlanBadge =
+    (forcePlanBadge && !!task.plannedDate) || (!!planBadgeDate && task.plannedDate === planBadgeDate)
   const reminderState = task.reminder ? reminderDueState(task.reminder.at, Date.now()) : null
 
   const listeners = dragHandleProps?.listeners
@@ -301,6 +308,7 @@ export function TaskRow({
               task.status === "canceled" && "text-muted line-through",
               task.status === "deleted" && "text-muted",
               ghosted && "text-muted line-through opacity-60",
+              dim && "text-muted",
             )}
           >
             {task.title.trim() || "未命名任务"}

@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { ChevronRight } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
 import { ListOptionsMenu } from "@/components/ListOptionsMenu"
 import { NewTaskGhost } from "@/components/NewTaskGhost"
 import { TaskList } from "@/components/TaskList"
+import { TaskRow } from "@/components/TaskRow"
 import { EntityTagPicker } from "@/components/pickers/EntityTagPicker"
 import { TagFilterRow } from "@/components/TagFilterRow"
 import { Textarea } from "@todo-things/ui"
@@ -12,6 +14,7 @@ import type { View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
 import {
   effectiveTagIds,
+  isProjectLaterTask,
   projectFilterTagIds,
   projectProgress,
   sortTasks,
@@ -35,8 +38,11 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const tags = useAppStore((state) => state.tags)
   // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
   const completionGhosts = useAppStore((state) => state.completionGhosts)
+  const today = useAppStore((state) => state.today)
   const [filterTagId, setFilterTagId] = useState<string | null>(null)
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
+  // 隐藏稍后项 collapse is session-local (实测 GAP-02: 不入库).
+  const [laterOpen, setLaterOpen] = useState(false)
 
   const project = projects.find((p) => p.id === projectId)
   const titleRef = useRef<HTMLInputElement>(null)
@@ -87,11 +93,19 @@ export function ProjectView({ projectId }: { projectId: string }) {
       (task.status === "open" || completionGhosts[task.id] === true) &&
       task.projectId === project.id,
   )
-  const openTasks = filterTagId
+  const tagFiltered = filterTagId
     ? allProjectTasks.filter((task) =>
         effectiveTagIds(task, projects, areas).includes(filterTagId),
       )
     : allProjectTasks
+  // Things 3 实测 GAP-02: Someday/future-planned rows gray out at the page bottom
+  // under 隐藏稍后项 instead of sitting inline with the active list.
+  const openTasks = tagFiltered.filter((task) => !isProjectLaterTask(task, today))
+  const laterTasks = sortTasks(
+    tagFiltered.filter((task) => isProjectLaterTask(task, today)),
+    `project:${project.id}`,
+    sortOrders,
+  )
   const progress = projectProgress(tasks, project.id)
   const filterTags = filterTagId
     ? tags.filter((tag) => tag.id === filterTagId)
@@ -211,6 +225,33 @@ export function ProjectView({ projectId }: { projectId: string }) {
             onClick={() => createTask()}
           />
         </div>
+      )}
+
+      {laterTasks.length > 0 && (
+        <section className="mt-8">
+          <button
+            type="button"
+            aria-expanded={laterOpen}
+            data-testid="later-toggle"
+            onClick={() => setLaterOpen((open) => !open)}
+            className="mb-2 flex min-h-11 w-full items-center gap-1.5 border-b border-line pb-2 text-left text-[15px] font-medium text-muted outline-none hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-6 md:text-[13px]"
+          >
+            <ChevronRight
+              className={cn("size-4 transition-transform", laterOpen && "rotate-90")}
+              strokeWidth={1.8}
+            />
+            <span>{laterOpen ? "隐藏稍后项" : `稍后项 (${laterTasks.length})`}</span>
+          </button>
+          {laterOpen && (
+            <div className="flex flex-col">
+              {laterTasks.map((task) => (
+                <div key={task.id} className="opacity-80">
+                  <TaskRow task={task} view={view} dim forcePlanBadge />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </>
   )

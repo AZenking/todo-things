@@ -226,7 +226,31 @@ export function sortTasks(tasks: Task[], key: string | null, sortOrders: SortOrd
   })
 }
 
+/**
+ * Computes the new order for a drag that moves `groupIds` as one block onto `overId`
+ * (Things 3 multi-select drag): the block keeps its internal order and lands after
+ * the target when dragged downward, before it when dragged upward — the same landing
+ * rule as a single-row drag. Returns null for no-op or invalid drops (target inside
+ * the group, ids missing from the list).
+ */
+export function blockReorder(ids: string[], groupIds: string[], overId: string): string[] | null {
+  if (groupIds.length === 0 || !ids.includes(overId) || groupIds.includes(overId)) return null
+  if (!groupIds.every((id) => ids.includes(id))) return null
+  const rest = ids.filter((id) => !groupIds.includes(id))
+  const targetIndex = rest.indexOf(overId)
+  if (targetIndex < 0) return null
+  const insertAfter = ids.indexOf(groupIds[0]!) < ids.indexOf(overId)
+  const insertAt = targetIndex + (insertAfter ? 1 : 0)
+  const next = [...rest.slice(0, insertAt), ...groupIds, ...rest.slice(insertAt)]
+  return next.length === ids.length ? next : null
+}
+
 export function taskContext(task: Task, view: View, projects: Project[]): string | null {
+  // Things logbook rows show the owning project, not a status label (实测 #9).
+  if (view.type === "logbook" && (task.status === "completed" || task.status === "canceled")) {
+    const project = task.projectId ? projects.find((p) => p.id === task.projectId) : null
+    return project ? project.name.trim() || "新建项目" : task.status === "completed" ? "已完成" : "已取消"
+  }
   if (task.status === "completed") return "已完成"
   if (task.status === "canceled") return "已取消"
   if (task.status === "deleted") return "已删除"
@@ -236,6 +260,36 @@ export function taskContext(task: Task, view: View, projects: Project[]): string
   const project = projects.find((p) => p.id === task.projectId)
   if (!project) return null
   return project.name.trim() || "新建项目"
+}
+
+/**
+ * A project's 隐藏稍后项 (Things 3 实测 #2): open rows parked as Someday or planned in
+ * the future render grayed at the bottom of the project page instead of inline. A
+ * past/today deadline keeps the row in the active list (deadline beats parking).
+ */
+export function isProjectLaterTask(task: Task, today: string): boolean {
+  if (!isOpen(task)) return false
+  if (isDeadlineActive(task, today)) return false
+  return task.someday || (!!task.plannedDate && task.plannedDate > today)
+}
+
+/**
+ * Tag filter chips for the logbook (Things 3 实测 #1): the tags its finished rows
+ * carry directly or inherit from their container, ordered by tag list order.
+ */
+export function logbookFilterTagIds(
+  tasks: Task[],
+  projects: Project[],
+  areas: Area[],
+  tags: { id: string; order?: number }[],
+): string[] {
+  const ids = new Set<string>()
+  for (const task of tasks) {
+    if (task.status !== "completed" && task.status !== "canceled") continue
+    for (const id of effectiveTagIds(task, projects, areas)) ids.add(id)
+  }
+  const rank = (id: string) => tags.find((tag) => tag.id === id)?.order ?? Number.MAX_SAFE_INTEGER
+  return [...ids].sort((a, b) => rank(a) - rank(b))
 }
 
 export function projectPath(task: Task, projects: Project[], headings: Heading[]): string | null {

@@ -352,7 +352,7 @@ export function createSelectionActions(
       return applyBatch(patches, label)
     },
 
-    batchSchedule: (choice, date) => {
+    batchSchedule: (choice, date, ids) => {
       const today = ctx.get().today
       const base = SCHEDULE_BASE[choice as Exclude<PlannedChoice, "date">] ?? {}
       const template: Partial<Task> =
@@ -375,19 +375,27 @@ export function createSelectionActions(
                 : choice === "someday"
                   ? "已移到某天"
                   : "已设为随时"
+      const state = ctx.get()
+      const targets = (ids ?? state.selection)
+        .map((id) => state.tasks.find((task) => task.id === id))
+        .filter((task): task is Task => !!task && task.status === "open")
       const patches = new Map<string, Partial<Task>>()
-      for (const task of selectedOpenTasks()) {
+      for (const task of targets) {
         const patch = batchPatchFor(task, { kind: "schedule", patch: template })
         if (patch) patches.set(task.id, patch)
       }
       return applyBatch(patches, label)
     },
 
-    batchAddTag: (tagId) => {
+    batchAddTag: (tagId, ids) => {
       const tag = ctx.get().tags.find((item) => item.id === tagId)
       if (!tag) return false
+      const state = ctx.get()
+      const targets = (ids ?? state.selection)
+        .map((id) => state.tasks.find((task) => task.id === id))
+        .filter((task): task is Task => !!task && task.status === "open")
       const patches = new Map<string, Partial<Task>>()
-      for (const task of selectedOpenTasks()) {
+      for (const task of targets) {
         const patch = batchPatchFor(task, { kind: "addTag", tagId })
         if (patch) patches.set(task.id, patch)
       }

@@ -1291,3 +1291,81 @@ describe("phase 3: selection, batch ops, duplicate, convert", () => {
     expect(h2.store.getState().uiPrefs.showAreas).toBe(true)
   })
 })
+
+describe("drag reorder undo and sidebar drop actions", () => {
+  function dragHarness() {
+    return createHarness({
+      tasks: [
+        makeTask({ id: "d1", title: "一", order: 1 }),
+        makeTask({ id: "d2", title: "二", order: 2 }),
+        makeTask({ id: "d3", title: "三", order: 3 }),
+        makeTask({ id: "d4", title: "四", order: 4 }),
+      ],
+      tags: [{ id: "tag-x", name: "工作", order: 0 }],
+    })
+  }
+
+  it("reorder persists and one ⌘Z restores the previous order", async () => {
+    h = dragHarness()
+    await h.store.getState().initialize()
+    h.store.getState().reorderGroup("today", ["d3", "d1", "d2", "d4"])
+    await settle()
+    expect(h.storage.sortOrders.today).toEqual(["d3", "d1", "d2", "d4"])
+    expect(h.store.getState().undoStack.at(-1)?.label).toBe("已调整顺序")
+    await h.store.getState().undoLast()
+    await settle()
+    // The first reorder had no custom order yet: undo restores the empty order.
+    expect(h.storage.sortOrders.today).toEqual([])
+
+    h.store.getState().reorderGroup("today", ["d2", "d1", "d3", "d4"])
+    await settle()
+    h.store.getState().reorderGroup("today", ["d4", "d3", "d2", "d1"])
+    await settle()
+    await h.store.getState().undoLast()
+    await settle()
+    expect(h.storage.sortOrders.today).toEqual(["d2", "d1", "d3", "d4"])
+  })
+
+  it("an unchanged reorder does not push an undo entry", async () => {
+    h = dragHarness()
+    await h.store.getState().initialize()
+    h.store.getState().reorderGroup("today", ["d1", "d2"])
+    await settle()
+    expect(h.store.getState().undoStack.at(-1)?.label).toBe("已调整顺序")
+    h.store.getState().reorderGroup("today", ["d1", "d2"])
+    await settle()
+    expect(h.store.getState().undoStack).toHaveLength(1)
+  })
+
+  it("batchSchedule with explicit ids touches exactly those rows, independent of the selection", async () => {
+    h = dragHarness()
+    await h.store.getState().initialize()
+    h.store.getState().updateVisibleOrder("g", ["d1", "d2", "d3"])
+    h.store.getState().rowClickSelect("d2", { meta: true, shift: false })
+    h.store.getState().rowClickSelect("d3", { meta: true, shift: false })
+    // Dragging d1 onto the 今天 nav while d2/d3 stay selected.
+    expect(h.store.getState().batchSchedule("today", undefined, ["d1"])).toBe(true)
+    await settle()
+    expect(h.storage.tasks.get("d1")?.plannedDate).toBe(TODAY)
+    expect(h.storage.tasks.get("d1")?.organized).toBe(true)
+    expect(h.storage.tasks.get("d2")?.plannedDate).toBeNull()
+    expect(h.storage.tasks.get("d3")?.plannedDate).toBeNull()
+    await h.store.getState().undoLast()
+    await settle()
+    expect(h.storage.tasks.get("d1")?.plannedDate).toBeNull()
+  })
+
+  it("batchAddTag with explicit ids tags exactly those rows", async () => {
+    h = dragHarness()
+    await h.store.getState().initialize()
+    expect(h.store.getState().batchAddTag("tag-x", ["d1", "d4"])).toBe(true)
+    await settle()
+    expect(h.storage.tasks.get("d1")?.tagIds).toEqual(["tag-x"])
+    expect(h.storage.tasks.get("d4")?.tagIds).toEqual(["tag-x"])
+    expect(h.storage.tasks.get("d2")?.tagIds).toEqual([])
+    // Dropping the same tag again is a no-op (no patch, no undo entry).
+    const stackLength = h.store.getState().undoStack.length
+    expect(h.store.getState().batchAddTag("tag-x", ["d1"])).toBe(false)
+    expect(h.store.getState().undoStack).toHaveLength(stackLength)
+  })
+})

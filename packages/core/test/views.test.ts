@@ -2,15 +2,18 @@ import { describe, expect, it } from "vitest"
 import type { Area, Heading, Project, SortOrders, Task, View } from "../src/types"
 import {
   areaProgress,
+  blockReorder,
   effectiveAreaId,
   effectiveTagIds,
   isAnytimeTask,
   isEveningTask,
   isInboxTask,
+  isProjectLaterTask,
   isSomeday,
   isTaskVisibleInView,
   isTodayTask,
   isUpcomingTask,
+  logbookFilterTagIds,
   projectFilterTagIds,
   projectPath,
   projectProgress,
@@ -249,6 +252,79 @@ describe("sorting", () => {
     const sortOrders: SortOrders = { today: ["c", "a"] }
     expect(sortTasks(tasks, "today", sortOrders).map((t) => t.id)).toEqual(["c", "a", "d", "b"])
     expect(sortTasks(tasks, "today-evening", sortOrders).map((t) => t.id)).toEqual(["a", "d", "b", "c"])
+  })
+})
+
+describe("blockReorder (multi-select drag)", () => {
+  it("moves a single row with the dnd-kit landing rule", () => {
+    // Dragging down lands after the target (arrayMove semantics).
+    expect(blockReorder(["a", "b", "c"], ["a"], "c")).toEqual(["b", "c", "a"])
+    // Dragging up lands before the target.
+    expect(blockReorder(["a", "b", "c"], ["c"], "a")).toEqual(["c", "a", "b"])
+  })
+
+  it("moves a contiguous selection as one block keeping its internal order", () => {
+    // b+c dragged onto d (downward): block sits between a and d.
+    expect(blockReorder(["a", "b", "c", "d"], ["b", "c"], "d")).toEqual(["a", "d", "b", "c"])
+    // b+c dragged onto a (upward): block lands before a.
+    expect(blockReorder(["a", "b", "c", "d"], ["b", "c"], "a")).toEqual(["b", "c", "a", "d"])
+  })
+
+  it("moves a non-contiguous selection keeping relative order", () => {
+    // a and c selected, dragged onto d: block order a,c preserved.
+    expect(blockReorder(["a", "b", "c", "d"], ["a", "c"], "d")).toEqual(["b", "d", "a", "c"])
+    // Same block dragged onto b (below the group start) lands after b.
+    expect(blockReorder(["a", "b", "c", "d"], ["a", "c"], "b")).toEqual(["b", "a", "c", "d"])
+  })
+
+  it("returns null for no-op or invalid drops", () => {
+    expect(blockReorder(["a", "b", "c"], ["a"], "a")).toBeNull() // target inside the group
+    expect(blockReorder(["a", "b", "c"], ["a"], "zzz")).toBeNull() // target not in list
+    expect(blockReorder(["a", "b", "c"], [], "a")).toBeNull() // empty group
+    expect(blockReorder(["a", "b", "c"], ["a", "zzz"], "b")).toBeNull() // group id missing
+  })
+})
+
+describe("logbook and project later-item helpers (Things 3 实测 GAP)", () => {
+  const projects: Project[] = [
+    { id: "p1", name: "工作", notes: "", areaId: null, tagIds: [], order: 0, createdAt: 0 },
+  ]
+  const areas: Area[] = []
+  const tags = [
+    { id: "t1", order: 0 },
+    { id: "t2", order: 1 },
+  ]
+
+  it("taskContext shows the owning project in the logbook, status label elsewhere", () => {
+    const done = task({ id: "x", status: "completed", projectId: "p1" })
+    expect(taskContext(done, { type: "logbook" }, projects)).toBe("工作")
+    const noProject = task({ id: "y", status: "completed" })
+    expect(taskContext(noProject, { type: "logbook" }, projects)).toBe("已完成")
+    expect(taskContext(done, { type: "today" }, projects)).toBe("已完成")
+    const canceled = task({ id: "z", status: "canceled", projectId: "p1" })
+    expect(taskContext(canceled, { type: "logbook" }, projects)).toBe("工作")
+  })
+
+  it("isProjectLaterTask parks someday/future rows unless a deadline is active", () => {
+    expect(isProjectLaterTask(task({ id: "a", someday: true }), TODAY)).toBe(true)
+    expect(isProjectLaterTask(task({ id: "b", plannedDate: "2024-03-12" }), TODAY)).toBe(true)
+    // Deadline today keeps the row in the active list despite parking.
+    expect(
+      isProjectLaterTask(task({ id: "c", someday: true, deadlineDate: TODAY }), TODAY),
+    ).toBe(false)
+    expect(isProjectLaterTask(task({ id: "d", plannedDate: TODAY }), TODAY)).toBe(false)
+    expect(isProjectLaterTask(task({ id: "e", status: "completed", someday: true }), TODAY)).toBe(false)
+  })
+
+  it("logbookFilterTagIds unions own and inherited tags of finished rows in tag order", () => {
+    const projectWithTags = { ...projects[0]!, tagIds: ["t1"] }
+    const finished = [
+      task({ id: "f1", status: "completed", tagIds: ["t2"] }),
+      task({ id: "f2", status: "canceled", projectId: "p1" }),
+      task({ id: "f3", status: "open", tagIds: ["t1"] }),
+    ]
+    // Open rows and untagged finished rows contribute nothing; f2 inherits t1 via p1.
+    expect(logbookFilterTagIds(finished, [projectWithTags], areas, tags)).toEqual(["t1", "t2"])
   })
 })
 
