@@ -38,8 +38,9 @@ export function SearchDialog() {
     if (!open) setQuery("")
   }, [open])
 
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
   const openTasks = tasks
-    .filter((task) => task.status === "open")
+    .filter((task) => task.status === "open" || completionGhosts[task.id] === true)
     .sort((a, b) => a.order - b.order)
   // Scopes (PRD R04): notes search is opt-in; history/trash render as extra groups.
   const historyTasks = includeHistory

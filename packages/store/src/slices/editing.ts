@@ -13,6 +13,8 @@ export interface ApplyTaskUpdateOptions {
   undoLabel: string
   description?: string
   requireTitle?: boolean
+  /** Skip the undo toast while keeping the undo record (e.g. silent completion). */
+  silent?: boolean
 }
 
 /** Applies a discrete task update, queues the write, and only confirms with an undo toast after storage commits. */
@@ -52,7 +54,7 @@ export function applyTaskUpdate(
     if (after.selectedId === id) ctx.set({ selectedId: null })
   }
   void write.then((ok) => {
-    if (!ok) return
+    if (!ok || options.silent) return
     ctx.notify({
       type: "info",
       message: options.undoLabel,

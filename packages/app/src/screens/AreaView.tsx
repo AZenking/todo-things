@@ -27,6 +27,8 @@ export function AreaView({ areaId }: { areaId: string }) {
   const navigate = useAppStore((state) => state.navigate)
   const requestConfirm = useAppStore((state) => state.requestConfirm)
   const deleteArea = useAppStore((state) => state.deleteArea)
+  // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
   const [pickerOpen, setPickerOpen] = useState(false)
 
   const area = areas.find((a) => a.id === areaId)
@@ -56,7 +58,11 @@ export function AreaView({ areaId }: { areaId: string }) {
   }
 
   const areaProjects = projects.filter((project) => project.areaId === area.id)
-  const openTasks = tasks.filter((task) => task.status === "open" && task.areaId === area.id)
+  const openTasks = tasks.filter(
+    (task) =>
+      (task.status === "open" || completionGhosts[task.id] === true) &&
+      task.areaId === area.id,
+  )
   const progress = areaProgress(tasks, area.id, projects)
   const directBase = sortTasks(openTasks, `area:${area.id}`, sortOrders)
   const draftHere = draft && draft.areaId === area.id && !draft.projectId ? draft : null

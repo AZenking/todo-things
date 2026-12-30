@@ -4,6 +4,7 @@ import {
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
+  TouchSensor,
   closestCenter,
   useSensor,
   useSensors,
@@ -37,8 +38,9 @@ function SortableTaskRow({
 }) {
   const selected = useAppStore((state) => state.selection.includes(task.id))
   const selectionSize = useAppStore((state) => state.selection.length)
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({
+  // Whole-row drag: listeners bind to the row itself (no handle). Touch uses a move
+  // threshold so scrolling still wins; the mouse keeps a 4px distance constraint.
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
       id: task.id,
       // Multi-selection (>1 rows) disables row drag: group drag needs group order
       // semantics we deliberately do not guess (documented in the phase 3 report).
@@ -64,9 +66,7 @@ function SortableTaskRow({
           planBadgeDate={planBadgeDate}
           selected={selected}
           dragHandleProps={
-            task.status === "open"
-              ? { attributes, listeners, setActivatorNodeRef, isDragging }
-              : undefined
+            task.status === "open" ? { attributes, listeners, isDragging } : undefined
           }
         />
       </div>
@@ -100,6 +100,7 @@ export function TaskList({
   }, [groupKey, tasks, updateVisibleOrder])
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 

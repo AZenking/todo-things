@@ -7,7 +7,7 @@ import { TaskList } from "@/components/TaskList"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon } from "@todo-things/ui"
 import type { View } from "@todo-things/core"
-import { isEveningTask, isTodayTask, sortTasks } from "@todo-things/core"
+import { isEveningTask, isTodayTask, sortTasks, type Task } from "@todo-things/core"
 import { useAppStore } from "@/store"
 import { CalendarEventSection } from "@/components/CalendarEventSection"
 
@@ -16,19 +16,25 @@ export function TodayView() {
   const draft = useAppStore((state) => state.draft)
   const editingId = useAppStore((state) => state.editingId)
   const today = useAppStore((state) => state.today)
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
   const sortOrders = useAppStore((state) => state.sortOrders)
   const newTask = useAppStore((state) => state.newTask)
   const navigate = useAppStore((state) => state.navigate)
 
   const view = useMemo<View>(() => ({ type: "today" }), [])
-  const todayTasks = tasks.filter((task) => isTodayTask(task, today))
+  // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
+  // Ghost grouping mirrors the open predicates minus status so 今晚 stays 今晚.
+  const ghosted = (task: Task) => task.status === "completed" && completionGhosts[task.id] === true
+  const todayTasks = tasks.filter((task) => isTodayTask(task, today) || ghosted(task))
+  const inEvening = (task: Task) =>
+    isEveningTask(task, today) || (ghosted(task) && task.evening && task.plannedDate === today)
   const normal = sortTasks(
-    todayTasks.filter((task) => !isEveningTask(task, today)),
+    todayTasks.filter((task) => !inEvening(task)),
     "today",
     sortOrders,
   )
   const evening = sortTasks(
-    todayTasks.filter((task) => isEveningTask(task, today)),
+    todayTasks.filter(inEvening),
     "today-evening",
     sortOrders,
   )

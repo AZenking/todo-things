@@ -84,6 +84,8 @@
 
 11. 系统日历与提醒事项（phase 5，只读）：`packages/core/src/calendar.ts` 纯函数按本地日分组（跨天事件按天展开并说明、全天优先排序、病态跨度有界）；platform `listCalendarEvents/listReminders` Web 返回 unsupported，桌面经 Rust EventKit（objc2-event-kit，主线程 + run_on_main_thread 通道，requestFullAccessTo* 授权，未授权/拒绝返回标记不崩溃）；只读取标题/时间/全天标志，绝不创建、修改、删除系统数据。Today/Upcoming 在对应日期组渲染只读日历事件（muted、不可勾选、不参与计数/搜索/排序），查询每分钟每范围限频并按 revision 缓存；提醒事项导入走设置面板只读预览 + 确认后建 Inbox 任务，按外部标识去重（platform setting 持久化已导入 ID，仅写入成功后记录）。主题偏好 light/dark/system：system 实时跟随 `prefers-color-scheme`，持久化于 platform setting，旧值兼容映射（phase 1–4 的既有深色映射为显式 dark）。
 
+12. 任务行交互（对齐 Things 3）：拖拽手柄与行内「更多」按钮已移除——dnd-kit listeners 绑定整行（PointerSensor 距离 4、触屏 TouchSensor 距离 8，滚动优先；多选 >1 行仍禁拖），键盘排序经行焦点 + Space 起拖、方向键移动（Enter 打开编辑器）；任务菜单改右键/触屏长按 500ms/ContextMenu 键或 Shift+F10 打开（`TaskContextMenu`，portal 至 body、锚定光标、Radix 碰撞翻转，Esc/点外关闭；长按移动超 10px 取消菜单改为拖拽，拖后点击被抑制）。完成行为：勾选完成不再弹提示（`applyTaskUpdate` `silent` / 批量 `silentToast`），执行视图（Today/Inbox/计划/随时/某天/项目/领域/标签/搜索）中完成的行经 `completionGhosts`（store 每行 2s 平台定时器）保留淡出态（实心勾 + 删除线变淡）后移出；撤销（⌘Z）在任何时刻恢复行并清 ghost；重复实例照旧在点击时生成，Logbook/废纸篓不受影响；侧栏计数仍即时更新（仅视图行延迟）。桌面 Overlay 标题栏顶部 44px 空白条经 `data-tauri-drag-region` 拖动窗口、双击最大化（capability `core:window:allow-start-dragging`/`allow-toggle-maximize`），仅桌面渲染，不覆盖侧栏行与内容。
+
 ## 5. 后续同步和提醒
 
 双端本地运行不等于自动同步。后续为所有业务实体和视图排序补版本信息，用本地事务同时写入变更和 outbox。操作 ID 去重，设备游标增量拉取。按账号隔离缓存，保留冲突版本供恢复。清空废纸篓后仍保留同步删除标记，直到满足清理条件。

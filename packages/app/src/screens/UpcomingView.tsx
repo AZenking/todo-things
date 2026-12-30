@@ -16,9 +16,14 @@ export function UpcomingView() {
   const today = useAppStore((state) => state.today)
   const sortOrders = useAppStore((state) => state.sortOrders)
   const navigate = useAppStore((state) => state.navigate)
+  // Completed rows linger ~2s in place (Things 3 fade-out); they still group by
+  // their (future) date, so an expired-date ghost simply does not render.
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
 
   const view = useMemo<View>(() => ({ type: "upcoming" }), [])
-  const upcomingTasks = tasks.filter((task) => isUpcomingTask(task, today))
+  const upcomingTasks = tasks.filter(
+    (task) => isUpcomingTask(task, today) || completionGhosts[task.id] === true,
+  )
   const dates = upcomingDates(tasks, today)
 
   // One query covers today..last Upcoming day; Today shares the cache.

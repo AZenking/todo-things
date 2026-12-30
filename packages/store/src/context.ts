@@ -28,5 +28,7 @@ export interface StoreContext {
   coordinator: SaveCoordinator
   notify: (notice: AppNotice) => void
   draftTimer: DraftTimerState
+  /** Timer handles for completion-ghost expiry (module-lifetime, not reactive). */
+  ghostTimers: Map<string, number>
   initializing: { value: boolean }
 }

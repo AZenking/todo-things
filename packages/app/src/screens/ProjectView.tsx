@@ -33,6 +33,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const clearFocusProjectTitle = useAppStore((state) => state.clearFocusProjectTitle)
   const areas = useAppStore((state) => state.areas)
   const tags = useAppStore((state) => state.tags)
+  // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
   const [filterTagId, setFilterTagId] = useState<string | null>(null)
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
 
@@ -81,7 +83,9 @@ export function ProjectView({ projectId }: { projectId: string }) {
     .filter((heading) => heading.projectId === project.id)
     .sort((a, b) => a.order - b.order)
   const allProjectTasks = tasks.filter(
-    (task) => task.status === "open" && task.projectId === project.id,
+    (task) =>
+      (task.status === "open" || completionGhosts[task.id] === true) &&
+      task.projectId === project.id,
   )
   const openTasks = filterTagId
     ? allProjectTasks.filter((task) =>

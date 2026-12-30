@@ -11,6 +11,7 @@ import {
   timestampToKey,
   type Task,
 } from "@todo-things/core"
+import { registerCompletionGhost } from "./tasks"
 import type { StoreContext } from "../context"
 import type { AppStoreActions, PlannedChoice, UiPrefs } from "../types"
 
@@ -93,7 +94,12 @@ export function createSelectionActions(
    * the whole batch; on failure, per-item transactions isolate the broken rows. The
    * failed ids stay selected so 重试 only reprocesses them (PRD R04).
    */
-  const applyBatch = (patches: Map<string, Partial<Task>>, undoLabel: string, spawned: Task[] = []): boolean => {
+  const applyBatch = (
+    patches: Map<string, Partial<Task>>,
+    undoLabel: string,
+    spawned: Task[] = [],
+    options: { ghost?: boolean; silentToast?: boolean } = {},
+  ): boolean => {
     if (patches.size === 0) return false
     const state = ctx.get()
     const snapshots: Task[] = []
@@ -155,7 +161,11 @@ export function createSelectionActions(
           // Success clears the batch selection.
           selection: current.selection.filter((id) => !patches.has(id)),
         }))
-        notifyBatchSuccess(undoLabel, snapshots)
+        if (options.ghost) {
+          for (const id of patches.keys()) registerCompletionGhost(ctx, id)
+        }
+        if (!options.silentToast) notifyBatchSuccess(undoLabel, snapshots)
+        else void ctx.get().syncReminders()
         return
       }
       // Revert the in-memory rows that failed so state matches storage.
@@ -177,7 +187,7 @@ export function createSelectionActions(
               const patch = patches.get(id)
               if (task && patch) retry.set(id, patch)
             }
-            applyBatch(retry, undoLabel, [])
+            applyBatch(retry, undoLabel, [], options)
           },
         },
       })
@@ -267,7 +277,11 @@ export function createSelectionActions(
           ended.push({ ...task, ...patch })
         }
       }
-      return applyBatch(patches, "已完成所选任务", spawnedForEnded(ended))
+      return applyBatch(patches, "已完成所选任务", spawnedForEnded(ended), {
+        ghost: true,
+        // Completion is silent (requirement); undo stays on the stack.
+        silentToast: true,
+      })
     },
 
     batchCancel: () => {

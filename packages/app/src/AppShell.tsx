@@ -25,7 +25,25 @@ import { TagView } from "@/screens/TagView"
 import { TodayView } from "@/screens/TodayView"
 import { TrashView } from "@/screens/TrashView"
 import { UpcomingView } from "@/screens/UpcomingView"
-import { useAppStore, useAppStoreApi } from "@/store"
+import { useAppStore, useAppStoreApi, usePlatform } from "@/store"
+
+/**
+ * macOS overlay titlebar (desktop only): the top 44px strip drags the window via
+ * Tauri's drag region; native traffic lights render above the webview and keep
+ * working. The strip only covers empty space — sidebar rows and content start
+ * below it. Double-click toggles maximize (Tauri's region script).
+ */
+function WindowDragStrip() {
+  const platform = usePlatform()
+  if (!platform.isDesktop) return null
+  return (
+    <div
+      data-tauri-drag-region
+      aria-hidden="true"
+      className="fixed inset-x-0 top-0 z-40 h-[44px]"
+    />
+  )
+}
 
 function FloatingNewButton() {
   const view = useAppStore((state) => state.view)
@@ -356,6 +374,7 @@ export function AppShell() {
   return (
     <TooltipProvider delayDuration={350}>
       <div className="flex h-dvh w-full overflow-hidden bg-canvas font-sans text-ink antialiased">
+        <WindowDragStrip />
         <aside className="hidden shrink-0 border-r border-line bg-sidebar md:flex md:w-[clamp(204px,25.67vw,240px)] md:flex-col">
           <SidebarNav />
         </aside>

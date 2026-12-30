@@ -14,6 +14,34 @@ import type { AppStoreActions, PlannedChoice } from "../types"
 import { applyTaskUpdate } from "./editing"
 import { removeUntouchedSpawned, spawnNextInstance } from "./repeat"
 
+/**
+ * Things 3 fade-out: a freshly completed row keeps its seat for ~2s (registerCompletionGhost),
+ * then a platform timer drops it. Undo of the completion clears the ghost early.
+ */
+export function registerCompletionGhost(ctx: StoreContext, id: string): void {
+  clearCompletionGhost(ctx, id)
+  const handle = ctx.deps.platform.scheduleTimeout(() => clearCompletionGhost(ctx, id), 2000)
+  ctx.ghostTimers.set(id, handle)
+  ctx.set((current) => ({
+    completionGhosts: { ...current.completionGhosts, [id]: true },
+  }))
+}
+
+export function clearCompletionGhost(ctx: StoreContext, id: string): void {
+  const handle = ctx.ghostTimers.get(id)
+  if (handle !== undefined) {
+    ctx.deps.platform.clearTimeout(handle)
+    ctx.ghostTimers.delete(id)
+  }
+  if (ctx.get().completionGhosts[id] === undefined) return
+  ctx.set((current) => {
+    if (current.completionGhosts[id] === undefined) return current
+    const ghosts = { ...current.completionGhosts }
+    delete ghosts[id]
+    return { completionGhosts: ghosts }
+  })
+}
+
 function findTaskOrDraft(ctx: StoreContext, id: string): Task | null {
   const state = ctx.get()
   return (
@@ -77,8 +105,15 @@ export function createTaskActions(
           previousStatus: null,
           reminder: null,
         },
-        { undoLabel: "已完成", description: target.title.trim() || undefined, requireTitle: true },
+        {
+          undoLabel: "已完成",
+          description: target.title.trim() || undefined,
+          requireTitle: true,
+          // Requirement: completion is silent; undo stays available via ⌘Z / menu.
+          silent: true,
+        },
       )
+      registerCompletionGhost(ctx, id)
       const ended = ctx.get().tasks.find((item) => item.id === id)
       if (ended) {
         void spawnNextInstance(ctx, ended, timestampToKey(completedAt)).then(() => {

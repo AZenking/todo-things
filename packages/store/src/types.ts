@@ -92,6 +92,11 @@ export interface AppStoreState {
   searchOpen: boolean
   mobileNavOpen: boolean
   focusProjectTitleId: string | null
+  /**
+   * Completed rows still lingering in execution views (Things 3 ~2s fade-out).
+   * Store-managed timers remove entries; undo of a completion clears them.
+   */
+  completionGhosts: Record<string, true>
   /** Multi-selection (PRD R04): ordered task ids currently selected. */
   selection: string[]
   /** First clicked row of the current selection; Shift extends from here. */

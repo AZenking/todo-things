@@ -31,6 +31,8 @@ export function TagView({ tagId }: { tagId: string }) {
   const tasks = useAppStore((state) => state.tasks)
   const projects = useAppStore((state) => state.projects)
   const areas = useAppStore((state) => state.areas)
+  // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
   const tags = useAppStore((state) => state.tags)
   const sortOrders = useAppStore((state) => state.sortOrders)
   const openTagManager = useAppStore((state) => state.openTagManager)
@@ -40,7 +42,9 @@ export function TagView({ tagId }: { tagId: string }) {
   const tag = tags.find((item) => item.id === tagId)
 
   const tagged = tasks.filter(
-    (task) => task.status === "open" && effectiveTagIds(task, projects, areas).includes(tagId),
+    (task) =>
+      (task.status === "open" || completionGhosts[task.id] === true) &&
+      effectiveTagIds(task, projects, areas).includes(tagId),
   )
 
   const groups: TagGroup[] = []

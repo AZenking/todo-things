@@ -1,16 +1,16 @@
+import { useRef, useState } from "react"
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core"
 import {
   AlarmClock,
   CalendarDays,
   FileText,
   Flag,
-  GripVertical,
   ListChecks,
   Repeat as RepeatIcon,
   RotateCcw,
 } from "lucide-react"
 import { Checkbox, TagDot } from "@todo-things/ui"
-import { TaskMoreMenu } from "@/components/TaskMoreMenu"
+import { TaskContextMenu } from "@/components/TaskMoreMenu"
 import { deadlineInfo, reminderDueState } from "@todo-things/core"
 import type { Tag, Task, View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
@@ -20,9 +20,13 @@ import { useAppStore } from "@/store"
 export interface DragHandleProps {
   attributes: DraggableAttributes
   listeners?: DraggableSyntheticListeners
-  setActivatorNodeRef?: (node: HTMLElement | null) => void
   isDragging?: boolean
 }
+
+/** Long-press duration before the row context menu opens on touch (drag wins on move). */
+const LONG_PRESS_MS = 500
+/** Movement (px) that cancels a pending long-press in favour of drag/scroll. */
+const LONG_PRESS_MOVE_PX = 10
 
 export function TaskRow({
   task,
@@ -40,6 +44,7 @@ export function TaskRow({
   const projects = useAppStore((state) => state.projects)
   const tags = useAppStore((state) => state.tags)
   const today = useAppStore((state) => state.today)
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
   const openEditor = useAppStore((state) => state.openEditor)
   const completeTask = useAppStore((state) => state.completeTask)
   const restoreTask = useAppStore((state) => state.restoreTask)
@@ -47,6 +52,7 @@ export function TaskRow({
   const multiSelect = useAppStore((state) => state.multiSelect)
 
   const isOpenTask = task.status === "open"
+  const ghosted = task.status === "completed" && completionGhosts[task.id] === true
   const context = taskContext(task, view, projects)
   const contextName = context?.trim()
   // Same-name tag vs project (e.g. project 工作 + tag 工作) renders once, prefer the
@@ -64,6 +70,108 @@ export function TaskRow({
   const due = task.deadlineDate ? deadlineInfo(task.deadlineDate, today) : null
   const showPlanBadge = !!planBadgeDate && task.plannedDate === planBadgeDate
   const reminderState = task.reminder ? reminderDueState(task.reminder.at, Date.now()) : null
+
+  const listeners = dragHandleProps?.listeners
+  const longPress = useRef<{ timer: number; x: number; y: number } | null>(null)
+  // A press that moved beyond the drag threshold is a drag, not a click.
+  const pressMoved = useRef(false)
+  const pressOrigin = useRef<{ x: number; y: number } | null>(null)
+  // Long-press opens the menu; the gesture's synthetic click must not fire.
+  const suppressClickRef = useRef(false)
+  const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null)
+
+  const clearLongPress = () => {
+    if (longPress.current !== null) {
+      window.clearTimeout(longPress.current.timer)
+      longPress.current = null
+    }
+  }
+
+  const openMenuAt = (x: number, y: number) => {
+    clearLongPress()
+    setMenuAnchor({ x, y })
+  }
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    listeners?.onPointerDown?.(event)
+    pressOrigin.current = { x: event.clientX, y: event.clientY }
+    pressMoved.current = false
+    if (event.pointerType !== "touch") return
+    const { clientX, clientY } = event
+    longPress.current = {
+      timer: window.setTimeout(() => {
+        longPress.current = null
+        suppressClickRef.current = true
+        openMenuAt(clientX, clientY)
+      }, LONG_PRESS_MS),
+      x: clientX,
+      y: clientY,
+    }
+  }
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const pending = longPress.current
+    if (pending && Math.hypot(event.clientX - pending.x, event.clientY - pending.y) > LONG_PRESS_MOVE_PX) {
+      // Moving cancels the menu: drag wins (requirement: 长按弹菜单，移动则拖拽).
+      clearLongPress()
+    }
+    const origin = pressOrigin.current
+    if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 4) {
+      pressMoved.current = true
+    }
+  }
+
+  const handlePointerEnd = () => {
+    clearLongPress()
+    // Clear the suppression after the post-pointerup click has been dispatched.
+    window.setTimeout(() => {
+      suppressClickRef.current = false
+      pressOrigin.current = null
+      // pressMoved stays until the next press so the trailing click of a drag stays suppressed.
+    }, 0)
+  }
+
+  const handleClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!suppressClickRef.current && !pressMoved.current) return
+    event.preventDefault()
+    event.stopPropagation()
+    suppressClickRef.current = false
+  }
+
+  const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    clearLongPress()
+    setMenuAnchor({ x: event.clientX, y: event.clientY })
+  }
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    listeners?.onKeyDown?.(event)
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (event.target !== event.currentTarget) return
+    if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+      event.preventDefault()
+      const rect = event.currentTarget.getBoundingClientRect()
+      setMenuAnchor({ x: rect.left + 28, y: rect.bottom + 4 })
+      return
+    }
+    if (event.key === "Enter") {
+      if (isOpenTask) {
+        event.preventDefault()
+        openEditor(task.id)
+      }
+      return
+    }
+    if (event.key === " ") {
+      // Space drives keyboard sorting while the row is draggable; otherwise it
+      // keeps the previous open-editor behaviour.
+      if (!listeners && isOpenTask) {
+        event.preventDefault()
+        openEditor(task.id)
+      }
+      return
+    }
+  }
 
   const meta = (
     <>
@@ -125,6 +233,7 @@ export function TaskRow({
       data-task-status={task.status}
       data-selected={selected || undefined}
       tabIndex={0}
+      {...dragHandleProps?.attributes}
       onClick={(event) => {
         const meta = event.metaKey || event.ctrlKey
         const shift = event.shiftKey
@@ -135,16 +244,13 @@ export function TaskRow({
         }
         if (isOpenTask) openEditor(task.id)
       }}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return
-        if (event.key === "Enter" || event.key === " ") {
-          if (isOpenTask) {
-            event.preventDefault()
-            openEditor(task.id)
-          }
-        }
-      }}
+      onClickCapture={handleClickCapture}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      onContextMenu={handleContextMenu}
+      onKeyDown={handleKeyDown}
       className={cn(
         "group flex min-h-[52px] items-start rounded-md py-2.5 outline-none md:min-h-[28px] md:py-0",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
@@ -161,6 +267,14 @@ export function TaskRow({
             checked={false}
             aria-label={`完成任务：${task.title.trim() || "未命名任务"}`}
             onCheckedChange={() => completeTask(task.id)}
+          />
+        ) : ghosted ? (
+          // Fade-out seat: shows the finished state for ~2s before leaving the list.
+          <Checkbox
+            checked
+            disabled
+            aria-label={`已完成：${task.title.trim() || "未命名任务"}`}
+            className="opacity-60"
           />
         ) : (
           <button
@@ -182,9 +296,10 @@ export function TaskRow({
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span
             className={cn(
-              "break-words text-[17px] font-medium leading-[26px] text-ink [overflow-wrap:anywhere] md:text-[15px] md:font-normal md:leading-[22px]",
+              "break-words text-[17px] font-medium leading-[26px] text-ink [overflow-wrap:anywhere] transition-opacity duration-500 md:text-[15px] md:font-normal md:leading-[22px]",
               task.status === "canceled" && "text-muted line-through",
               task.status === "deleted" && "text-muted",
+              ghosted && "text-muted line-through opacity-60",
             )}
           >
             {task.title.trim() || "未命名任务"}
@@ -225,33 +340,13 @@ export function TaskRow({
         {meta}
       </div>
 
-      <div className="flex shrink-0 items-center self-start md:h-[21px]">
-        {dragHandleProps && (
-          <button
-            type="button"
-            ref={dragHandleProps.setActivatorNodeRef}
-            {...dragHandleProps.attributes}
-            {...dragHandleProps.listeners}
-            aria-label="拖动排序"
-            title="拖动排序"
-            onClick={(event) => event.stopPropagation()}
-            className={cn(
-              "inline-flex size-11 cursor-grab touch-none items-center justify-center rounded-md text-control opacity-50 outline-none hover:bg-hover hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:cursor-grabbing md:size-6 md:opacity-0 md:group-hover:opacity-100",
-              dragHandleProps.isDragging && "opacity-100",
-            )}
-          >
-            <GripVertical className="size-4 md:size-[14px]" />
-          </button>
-        )}
-        <TaskMoreMenu
-          task={task}
-          align="end"
-          triggerClassName={cn(
-            "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100",
-            !isOpenTask && "opacity-100 md:opacity-100",
-          )}
-        />
-      </div>
+      <TaskContextMenu
+        task={task}
+        anchor={menuAnchor}
+        onOpenChange={(open) => {
+          if (!open) setMenuAnchor(null)
+        }}
+      />
     </div>
   )
 }

@@ -68,7 +68,7 @@ pnpm install
 
 - React 19、TypeScript 7、Vite 8、Tailwind CSS v4、shadcn/ui 体系（Radix UI、cmdk、Sonner）、Motion、dnd-kit、Lucide、Zustand、Dexie（IndexedDB，数据库 `todo-things-v3`）、SQLite（桌面默认，`packages/storage-sqlite` SQL 层 + Tauri rusqlite 单连接桥接；契约测试用 Node 24 内置 node:sqlite）、vite-plugin-pwa（仅 Web）、tauri-plugin-dialog（桌面原生保存/打开对话框）、Turborepo + pnpm Workspace、Vitest + fake-indexeddb。
 - 已实现视图：收件箱、今天（普通区与今晚分组）、计划、随时（按项目分组预览、展开/收起、进度环）、某天、日志簿、废纸篓、项目详情（标题、备注、Heading 分组）。
-- 核心交互：原地展开编辑器、标题/备注/检查项自动保存（按实体串行提交，失败可重试）、计划日期与截止日期浮层（桌面 Popover / 手机底部面板）、标签 Command、拖拽排序（dnd-kit，经存储契约持久化）、完成/取消/移动/删除撤销（Sonner）、永久删除与清空废纸篓确认（等待存储提交，失败恢复列表并提示）、深浅主题持久化（`localStorage: todo-things-v3-theme`，通过平台能力注入）、手机 390 宽单栏与悬浮新建按钮。
+- 核心交互：原地展开编辑器、标题/备注/检查项自动保存（按实体串行提交，失败可重试）、计划日期与截止日期浮层（桌面 Popover / 手机底部面板）、标签 Command、整行拖拽排序（dnd-kit，经存储契约持久化）、任务右键/长按菜单、完成静默且执行列表保留约 2 秒淡出态（撤销经 ⌘Z/菜单）、取消/移动/删除撤销（Sonner）、永久删除与清空废纸篓确认（等待存储提交，失败恢复列表并提示）、深浅主题持久化（`localStorage: todo-things-v3-theme`，通过平台能力注入）、手机 390 宽单栏与悬浮新建按钮。
 - 数据：首次启动自动写入与 V2 对等的示例任务；界面「设置 → 重置示例数据…」可恢复初始示例。数据库打开失败进入恢复界面，不自动清库，不以示例数据掩盖异常。Web 保留数据库名 `todo-things-v3`、版本 1 schema 及 `seeded`/`sortOrders` 元数据。桌面数据库位于应用配置目录 `todo-things.sqlite`（WAL）；首次启动检测到旧 Dexie 数据时弹出「导入旧数据」，Dexie 库保留可回退，不自动合并。
 - 备份：列表选项菜单「导出备份…/导入备份…」。备份为带版本 JSON（`todo-things-backup` v1，含全部实体、视图排序与 seeded 元数据）；导入前校验结构、ID、引用、检查项、标签、日期与排序，已有数据先预览冲突并确认；导入单事务整库替换，失败保留原数据，提交后核对数量。桌面用原生对话框，Web 用浏览器下载与文件选择。
 - 退出保护：桌面关闭窗口前排空待写队列，写入失败弹出「仍要退出/取消退出」确认；Web 在刷新与切后台时尽力提交。

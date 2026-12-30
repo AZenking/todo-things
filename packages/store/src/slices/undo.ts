@@ -1,6 +1,7 @@
 import { clone, isTaskVisibleInView } from "@todo-things/core"
 import type { StoreContext } from "../context"
 import type { AppStoreActions } from "../types"
+import { clearCompletionGhost } from "./tasks"
 
 function mergeById<T extends { id: string }>(current: T[], snapshots: T[]): T[] {
   const restored = new Map(snapshots.map((item) => [item.id, item]))
@@ -63,6 +64,8 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
         ctx.notify({ type: "error", message: "撤销保存失败，请重试" })
         return
       }
+      // Undoing a completion (before or after its 2s linger) restores the open row.
+      for (const task of entryTasks) clearCompletionGhost(ctx, task.id)
       for (const task of entryTasks) ctx.coordinator.markTaskPersisted(task)
       for (const project of entryProjects) ctx.coordinator.markProjectPersisted(project)
       for (const area of entryAreas) ctx.coordinator.markAreaPersisted(area)

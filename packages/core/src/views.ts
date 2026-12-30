@@ -11,6 +11,19 @@ export function isOpen(task: Task): boolean {
   return task.status === "open"
 }
 
+/**
+ * True while a row keeps its seat in an execution view right after completion:
+ * Things 3 fades the finished row out after ~2s instead of removing it at once.
+ * `ghosts` maps task ids currently in their linger window (store-managed timers);
+ * only completed tasks are ever registered there, so presence implies completed.
+ */
+export function isOpenWithCompletionGhost(
+  task: Task,
+  ghosts: Record<string, true> | undefined,
+): boolean {
+  return isOpen(task) || (!!ghosts && ghosts[task.id] === true)
+}
+
 export function isDeadlineActive(task: Task, today: string): boolean {
   return !!task.deadlineDate && task.deadlineDate <= today
 }

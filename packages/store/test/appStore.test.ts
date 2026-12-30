@@ -219,23 +219,56 @@ describe("autosave coordination", () => {
     )
   })
 
-  it("confirms discrete updates only after storage commits and supports undo", async () => {
+  it("completion is silent and the row lingers ~2s before the ghost clears", async () => {
     h = createHarness({ tasks: [makeTask()] })
     await h.store.getState().initialize()
     h.store.getState().completeTask("t1")
     expect(h.notices).toHaveLength(0)
     await settle()
     expect(h.storage.tasks.get("t1")?.status).toBe("completed")
-    expect(h.notices[0]?.action?.label).toBe("撤销")
+    // Silent: no toast, but the undo record exists and the ghost seat is registered.
+    expect(h.notices).toHaveLength(0)
+    const state = h.store.getState()
+    expect(state.completionGhosts["t1"]).toBe(true)
+    expect(state.undoStack.at(-1)?.label).toBe("已完成")
+    // Linger expiry removes the ghost; the execution views then drop the row.
+    h.platform.flushTimers()
+    expect(h.store.getState().completionGhosts["t1"]).toBeUndefined()
+  })
 
+  it("undo of a completion clears the ghost within or after the linger window", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
     h.store.getState().completeTask("t1")
     await h.store.getState().undoLast()
     await settle()
     const state = h.store.getState()
     expect(state.tasks[0]?.status).toBe("open")
     expect(h.storage.tasks.get("t1")?.status).toBe("open")
+    expect(state.completionGhosts["t1"]).toBeUndefined()
     expect(state.undoStack).toHaveLength(0)
     expect(h.notices.at(-1)?.message).toBe("已撤销")
+  })
+
+  it("batch completion registers a ghost per task and stays silent", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "a1" }), makeTask({ id: "a2", order: 1 })],
+    })
+    await h.store.getState().initialize()
+    h.store.getState().rowClickSelect("a1", { meta: true, shift: false })
+    h.store.getState().rowClickSelect("a2", { meta: true, shift: false })
+    h.store.getState().batchComplete()
+    await settle()
+    const state = h.store.getState()
+    expect(state.completionGhosts["a1"]).toBe(true)
+    expect(state.completionGhosts["a2"]).toBe(true)
+    expect(h.notices.some((notice) => notice.message.includes("已完成所选任务"))).toBe(false)
+    // Undo restores both rows and clears both ghosts.
+    await h.store.getState().undoLast()
+    await settle()
+    expect(h.storage.tasks.get("a1")?.status).toBe("open")
+    expect(h.storage.tasks.get("a2")?.status).toBe("open")
+    expect(Object.keys(h.store.getState().completionGhosts)).toHaveLength(0)
   })
 
   it("keeps the undo stack and task state when undo cannot be saved", async () => {

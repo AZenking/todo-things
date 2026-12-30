@@ -27,13 +27,17 @@ export function AnytimeView() {
   const editingId = useAppStore((state) => state.editingId)
   const today = useAppStore((state) => state.today)
   const sortOrders = useAppStore((state) => state.sortOrders)
+  // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
   const expandedAnytime = useAppStore((state) => state.expandedAnytime)
   const toggleAnytimeExpanded = useAppStore((state) => state.toggleAnytimeExpanded)
   const navigate = useAppStore((state) => state.navigate)
   const newTask = useAppStore((state) => state.newTask)
 
   const view = useMemo<View>(() => ({ type: "anytime" }), [])
-  const actionable = tasks.filter((task) => isAnytimeTask(task, today))
+  const actionable = tasks.filter(
+    (task) => isAnytimeTask(task, today) || completionGhosts[task.id] === true,
+  )
   const draftProjectId = draft ? (draft.projectId ?? null) : undefined
   const draftAreaId = draft ? (draft.areaId ?? null) : undefined
   const areas = useAppStore((state) => state.areas)

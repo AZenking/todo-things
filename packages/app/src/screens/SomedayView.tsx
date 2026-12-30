@@ -17,10 +17,12 @@ export function SomedayView() {
   const sortOrders = useAppStore((state) => state.sortOrders)
   const newTask = useAppStore((state) => state.newTask)
   const navigate = useAppStore((state) => state.navigate)
+  // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
 
   const view = useMemo<View>(() => ({ type: "someday" }), [])
   const somedayTasks = sortTasks(
-    tasks.filter((task) => isSomeday(task, today)),
+    tasks.filter((task) => isSomeday(task, today) || completionGhosts[task.id] === true),
     "someday",
     sortOrders,
   )

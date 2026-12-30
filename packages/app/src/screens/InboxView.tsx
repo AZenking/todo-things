@@ -14,9 +14,13 @@ export function InboxView() {
   const editingId = useAppStore((state) => state.editingId)
   const sortOrders = useAppStore((state) => state.sortOrders)
   const newTask = useAppStore((state) => state.newTask)
+  // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
 
   const view = useMemo<View>(() => ({ type: "inbox" }), [])
-  const inboxTasks = tasks.filter(isInboxTask)
+  const inboxTasks = tasks.filter(
+    (task) => isInboxTask(task) || completionGhosts[task.id] === true,
+  )
   const sorted = sortTasks(inboxTasks, "inbox", sortOrders)
   const list = draft ? [...sorted, draft] : sorted
 

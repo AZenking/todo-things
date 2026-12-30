@@ -55,6 +55,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
     coordinator: undefined as unknown as SaveCoordinator,
     notify,
     draftTimer: { handle: null },
+    ghostTimers: new Map(),
     initializing: { value: false },
   }
 
@@ -162,6 +163,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       remindersPreview: { availability: "unsupported", rows: [], loadedAt: 0 },
       undoStack: [],
       moveDialogTaskIds: [],
+      completionGhosts: {},
       selection: [],
       selectionAnchorId: null,
       multiSelect: false,
