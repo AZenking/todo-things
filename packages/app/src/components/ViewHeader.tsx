@@ -16,7 +16,8 @@ export function ViewHeader({
 }) {
   return (
     <header className={cn("mb-6 flex min-h-9 items-center gap-2 md:min-h-[30px]", className)}>
-      <h1 className="flex items-center gap-1.5 text-[28px] font-bold leading-9 tracking-normal text-ink md:gap-1.5 md:text-[24px] md:leading-[32px]">
+      {/* Apple §15: negative tracking scales with size; body stays near 0. */}
+      <h1 className="flex items-center gap-1.5 text-[28px] font-bold leading-9 tracking-[-0.02em] text-ink md:gap-1.5 md:text-[24px] md:leading-[32px] md:tracking-[-0.01em]">
         {icon}
         <span>{title}</span>
       </h1>

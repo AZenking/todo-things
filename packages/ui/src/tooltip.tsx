@@ -18,7 +18,7 @@ function TooltipContent({
         sideOffset={sideOffset}
         collisionPadding={8}
         className={cn(
-          "z-[120] max-w-[240px] rounded-[6px] bg-ink px-2 py-1 text-[12px] leading-4 text-canvas shadow-md data-[state=delayed-open]:animate-[fade-in_90ms_ease-out] data-[state=instant-open]:animate-[fade-in_90ms_ease-out] motion-reduce:animate-none",
+          "z-[120] max-w-[240px] origin-[var(--radix-popper-transform-origin)] rounded-[6px] bg-ink px-2 py-1 text-[12px] leading-4 text-canvas shadow-md transition-opacity duration-100 ease-out data-[state=delayed-open]:animate-[fade-in_90ms_ease-out] data-[state=instant-open]:animate-[fade-in_90ms_ease-out]",
           className,
         )}
         {...props}

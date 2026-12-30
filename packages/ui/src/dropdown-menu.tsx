@@ -19,7 +19,10 @@ function DropdownMenuContent({
         sideOffset={sideOffset}
         collisionPadding={8}
         className={cn(
-          "z-[95] min-w-[180px] overflow-hidden rounded-[10px] border border-line bg-surface p-1 text-ink shadow-[0_10px_36px_rgb(15_23_42_/_16%)] outline-none data-[state=open]:animate-[pop-in_120ms_cubic-bezier(.2,.8,.2,1)] motion-reduce:animate-none dark:shadow-[0_10px_36px_rgb(0_0_0_/_45%)]",
+          "z-[95] min-w-[180px] origin-[var(--radix-popper-transform-origin)] overflow-hidden rounded-[10px] border border-line bg-surface p-1 text-ink shadow-[0_10px_36px_rgb(15_23_42_/_16%)] outline-none dark:shadow-[0_10px_36px_rgb(0_0_0_/_45%)]",
+          "data-[state=open]:animate-[pop-in_150ms_var(--ease-out)]",
+          "transition-[opacity,transform] duration-100 ease-[var(--ease-out)]",
+          "data-[state=closed]:scale-[0.96] data-[state=closed]:opacity-0",
           className,
         )}
         {...props}
@@ -36,7 +39,7 @@ function DropdownMenuItem({
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
       className={cn(
-        "relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-[14px] leading-5 text-ink outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted",
+        "relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-[14px] leading-5 text-ink outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-hover active:bg-selected [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted",
         className,
       )}
       {...props}

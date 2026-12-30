@@ -16,7 +16,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-[95] bg-[#18233c]/30 dark:bg-black/55 data-[state=open]:animate-[fade-in_120ms_ease-out] motion-reduce:animate-none",
+        "fixed inset-0 z-[95] bg-[#18233c]/30 dark:bg-black/55 transition-opacity duration-150 ease-out data-[state=open]:opacity-100 data-[state=closed]:opacity-0 data-[state=closed]:duration-100",
         className,
       )}
       {...props}
@@ -38,7 +38,11 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed left-1/2 top-1/2 z-[100] grid w-[min(420px,calc(100vw-32px))] max-h-[calc(100dvh-32px)] -translate-x-1/2 -translate-y-1/2 gap-3 overflow-y-auto rounded-[14px] border border-line bg-surface p-[18px] text-ink shadow-[0_16px_60px_rgb(0_0_0_/_20%)] outline-none data-[state=open]:animate-[dialog-in_150ms_cubic-bezier(.2,.8,.2,1)] motion-reduce:animate-none dark:shadow-[0_16px_60px_rgb(0_0_0_/_55%)]",
+          // Modals are exempt from trigger-anchored origin (Emil §4): centered fade+scale.
+          "fixed left-1/2 top-1/2 z-[100] grid w-[min(420px,calc(100vw-32px))] max-h-[calc(100dvh-32px)] -translate-x-1/2 -translate-y-1/2 gap-3 overflow-y-auto rounded-[14px] border border-line bg-surface p-[18px] text-ink shadow-[0_16px_60px_rgb(0_0_0_/_20%)] outline-none dark:shadow-[0_16px_60px_rgb(0_0_0_/_55%)]",
+          "data-[state=open]:animate-[dialog-in_180ms_var(--ease-out)]",
+          "transition-[opacity,transform] duration-120 ease-[var(--ease-out)]",
+          "data-[state=closed]:scale-[0.97] data-[state=closed]:opacity-0",
           className,
         )}
         {...props}

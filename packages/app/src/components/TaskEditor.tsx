@@ -5,7 +5,6 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
-import { motion, useReducedMotion } from "motion/react"
 import {
   AlarmClock,
   ArrowDown,
@@ -104,15 +103,15 @@ function SortableChecklistRow({
 }: SortableChecklistRowProps) {
   const updateChecklistItem = useAppStore((state) => state.updateChecklistItem)
   const removeChecklistItem = useAppStore((state) => state.removeChecklistItem)
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({ id: item.id })
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, isDragging } =
+    useSortable({ id: item.id, transition: { duration: 150, easing: "cubic-bezier(0.23, 1, 0.32, 1)" } })
   const iconButton =
     "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-control outline-none hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-0 md:size-6"
 
   return (
     <div
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      style={{ transform: CSS.Transform.toString(transform) }}
       className={cn("group flex items-center", isDragging && "opacity-40")}
       data-checklist-row={item.id}
     >
@@ -230,7 +229,6 @@ export function TaskEditor({ task }: { task: Task }) {
     setPendingFocusId(itemId)
   }
 
-  const reduceMotion = useReducedMotion()
   const [openPicker, setOpenPicker] = useState<OpenPicker>(null)
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null)
 
@@ -382,14 +380,13 @@ export function TaskEditor({ task }: { task: Task }) {
     due?.tone === "danger" ? "text-danger" : due?.tone === "today" ? "text-today" : "text-muted"
 
   return (
-    <motion.section
+    <section
       ref={cardRef}
       data-editor-root
       data-task-id={task.id}
-      initial={reduceMotion ? false : { opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={reduceMotion ? { duration: 0 } : { duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-      className="-mx-1 my-[10px] mb-[14px] flex flex-col rounded-[14px] border border-line bg-surface px-1 pb-2 pt-2.5 shadow-[0_2px_10px_rgb(27_39_58_/_6%)] dark:shadow-none md:mx-[-14px] md:my-[30px] md:min-h-[146px] md:px-[14px] md:pb-[11px] md:pt-[13px] md:shadow-[0_4px_18px_rgb(27_39_58_/_9%)] dark:md:shadow-none"
+      className={cn(
+        "editor-enter -mx-1 my-[10px] mb-[14px] flex flex-col rounded-[14px] border border-line bg-surface px-1 pb-2 pt-2.5 shadow-[0_2px_10px_rgb(27_39_58_/_6%)] dark:shadow-none md:mx-[-14px] md:my-[30px] md:min-h-[146px] md:px-[14px] md:pb-[11px] md:pt-[13px] md:shadow-[0_4px_18px_rgb(27_39_58_/_9%)] dark:md:shadow-none",
+      )}
     >
       <div className="flex items-center">
         <span className="flex h-[26px] w-11 shrink-0 items-center justify-center md:h-[21px] md:w-[22px]">
@@ -603,6 +600,6 @@ export function TaskEditor({ task }: { task: Task }) {
           </button>
         </div>
       </div>
-    </motion.section>
+    </section>
   )
 }

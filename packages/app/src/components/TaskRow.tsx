@@ -297,7 +297,7 @@ export function TaskRow({
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span
             className={cn(
-              "break-words text-[17px] font-medium leading-[26px] text-ink [overflow-wrap:anywhere] transition-opacity duration-500 md:text-[15px] md:font-normal md:leading-[22px]",
+              "break-words text-[17px] font-medium leading-[26px] text-ink [overflow-wrap:anywhere] transition-opacity duration-500 ease-[var(--ease-out)] md:text-[15px] md:font-normal md:leading-[22px]",
               task.status === "canceled" && "text-muted line-through",
               task.status === "deleted" && "text-muted",
               ghosted && "text-muted line-through opacity-60",

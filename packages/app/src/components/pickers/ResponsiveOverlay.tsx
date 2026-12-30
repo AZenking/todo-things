@@ -31,7 +31,11 @@ export function ResponsiveOverlay({
         <DialogTrigger asChild>{trigger}</DialogTrigger>
         <DialogContent
           showCloseButton={false}
-          className="bottom-0 left-0 top-auto max-h-[80dvh] w-full max-w-none translate-x-0 translate-y-0 gap-2 rounded-t-[18px] rounded-b-none border-x-0 border-b-0 border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+          className={cn(
+            // Bottom sheet enters along its own axis (slide up), not the centered
+            // dialog scale (Apple §7 spatial consistency).
+            "bottom-0 left-0 top-auto max-h-[80dvh] w-full max-w-none translate-x-0 translate-y-0 gap-2 rounded-t-[18px] rounded-b-none border-x-0 border-b-0 border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] data-[state=open]:animate-[sheet-in_200ms_var(--ease-out)]",
+          )}
         >
           <DialogTitle className="px-1 text-[15px] font-semibold text-ink">{mobileTitle}</DialogTitle>
           {children}

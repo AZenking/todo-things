@@ -1,5 +1,21 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Gate every hover: utility behind real hover capability — touch taps must not
+   leave phantom hover backgrounds (Apple §10 / gestures touch checklist). */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
+/* Motion tokens (emil-design-eng): named curves + durations. Extend, never fork. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
 @theme inline {
   --font-sans: "Avenir Next", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
 
@@ -153,16 +169,6 @@
   }
 }
 
-@keyframes pop-in {
-  from {
-    opacity: 0;
-    transform: scale(0.98) translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 
 @keyframes dialog-in {
   from {
@@ -173,6 +179,34 @@
     opacity: 1;
     transform: none;
   }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Editor card enter (occasional: tens of times/day — standard animation tier).
+   Replaces the framer-motion wrapper; reduced motion keeps an opacity-only fade. */
+@keyframes editor-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.editor-enter {
+  animation: editor-in 180ms var(--ease-out);
 }
 
 @keyframes sheet-in {
@@ -186,14 +220,43 @@
   }
 }
 
+/* Press feedback: instant on pointer-down (Apple §1), scale + tint, 100–160ms.
+   Colour transitions get the strong ease-out; opacity keeps a plain ease so a
+   cross-fade never overshoots. Kept unlayered so they win over utilities. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+[role="checkbox"]:not([data-disabled]),
+[role="menuitem"]:not([data-disabled]),
+[role="option"]:not([data-disabled]) {
+  transition-property: transform, background-color, color, border-color, opacity;
+  transition-duration: 100ms;
+  transition-timing-function: var(--ease-out);
+}
+
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active,
+[role="checkbox"]:not([data-disabled]):active {
+  transform: scale(0.97);
+}
+
+[role="checkbox"]:not([data-disabled]):active {
+  transform: scale(0.9);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  /* Gentler, not zero: keep colour/opacity feedback, drop movement. */
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active,
+  [role="checkbox"]:not([data-disabled]):active {
+    transform: none;
   }
 
   [data-slot="popover-content"],
@@ -201,7 +264,18 @@
   [data-slot="dropdown-menu-content"],
   [data-slot="dialog-overlay"],
   [data-slot="tooltip-content"] {
-    animation: none !important;
-    transition: none !important;
+    /* opacity-only cross-fade, no movement */
+    animation: fade-in 120ms ease !important;
+    transition: opacity 120ms ease !important;
+  }
+
+  .editor-enter {
+    animation: fade-in 150ms ease;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-slot="dialog-overlay"] {
+    background: color-mix(in srgb, Canvas 80%, transparent);
   }
 }

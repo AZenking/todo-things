@@ -40,8 +40,11 @@ function SortableTaskRow({
   const selectionSize = useAppStore((state) => state.selection.length)
   // Whole-row drag: listeners bind to the row itself (no handle). Touch uses a move
   // threshold so scrolling still wins; the mouse keeps a 4px distance constraint.
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  // Release-phase settle: 150ms strong ease-out (gestures: track phase stays 1:1 —
+  // the DragOverlay has no transition; only sibling displacement animates).
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useSortable({
       id: task.id,
+      transition: { duration: 150, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
       // Multi-selection (>1 rows) disables row drag: group drag needs group order
       // semantics we deliberately do not guess (documented in the phase 3 report).
       disabled: dragDisabled || task.status !== "open" || (selectionSize > 1 && selectionSize !== 0),
@@ -50,7 +53,7 @@ function SortableTaskRow({
   return (
     <div
       ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      style={{ transform: CSS.Transform.toString(transform) }}
       className="relative"
     >
       {isDragging && (
