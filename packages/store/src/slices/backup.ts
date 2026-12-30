@@ -23,6 +23,7 @@ export function applySnapshot(ctx: StoreContext, snapshot: StorageSnapshot): voi
     projects: snapshot.projects,
     headings: snapshot.headings,
     tags: snapshot.tags,
+    areas: snapshot.areas,
     sortOrders: snapshot.sortOrders,
     view: { type: "today" },
     editingId: null,
@@ -32,6 +33,7 @@ export function applySnapshot(ctx: StoreContext, snapshot: StorageSnapshot): voi
     expandedAnytime: {},
     undoStack: [],
     moveDialogTaskId: null,
+    tagManagerOpen: false,
     headingDialog: null,
     confirmDialog: null,
     focusProjectTitleId: null,
@@ -73,10 +75,11 @@ export function createBackupActions(
         projects: backup.data.projects,
         headings: backup.data.headings,
         tags: backup.data.tags,
+        areas: backup.data.areas,
         sortOrders: backup.data.sortOrders,
         seeded: backup.data.seeded,
       },
-      `已导入 ${result.counts.tasks} 条任务、${result.counts.projects} 个项目`,
+      `已导入 ${result.counts.tasks} 条任务、${result.counts.projects} 个项目、${result.counts.areas} 个领域`,
     )
     return true
   }
@@ -141,6 +144,7 @@ export function createBackupActions(
         current.projects.length > 0 ||
         current.headings.length > 0 ||
         current.tags.length > 0 ||
+        current.areas.length > 0 ||
         current.seeded
       if (!hasExisting) {
         return applyImported(parsed.backup)

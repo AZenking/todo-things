@@ -1,4 +1,15 @@
-import { Download, Ellipsis, ListPlus, Moon, RotateCcw, Search, Sun, Trash2, Upload } from "lucide-react"
+import {
+  Download,
+  Ellipsis,
+  ListPlus,
+  Moon,
+  Palette,
+  RotateCcw,
+  Search,
+  Sun,
+  Trash2,
+  Upload,
+} from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +20,17 @@ import {
 import { cn } from "@todo-things/ui"
 import { useAppStore } from "@/store"
 
-export function ListOptionsMenu({ onNewHeading }: { onNewHeading?: () => void }) {
+export function ListOptionsMenu({
+  onNewHeading,
+  onDeleteArea,
+  onManageTags,
+}: {
+  onNewHeading?: () => void
+  /** Present on area pages: confirm-then-delete flow for the current area. */
+  onDeleteArea?: () => void
+  /** Present on area pages: opens the container tag picker. */
+  onManageTags?: () => void
+}) {
   const theme = useAppStore((state) => state.theme)
   const toggleTheme = useAppStore((state) => state.toggleTheme)
   const navigate = useAppStore((state) => state.navigate)
@@ -34,6 +55,21 @@ export function ListOptionsMenu({ onNewHeading }: { onNewHeading?: () => void })
           <DropdownMenuItem onSelect={onNewHeading}>
             <ListPlus />
             新建分组…
+          </DropdownMenuItem>
+        )}
+        {onManageTags && (
+          <DropdownMenuItem onSelect={onManageTags}>
+            <Palette />
+            编辑标签…
+          </DropdownMenuItem>
+        )}
+        {onDeleteArea && (
+          <DropdownMenuItem
+            className="text-danger data-[highlighted]:bg-danger/10 data-[highlighted]:text-danger [&_svg]:text-danger"
+            onSelect={onDeleteArea}
+          >
+            <Trash2 />
+            删除领域…
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={openSearch}>

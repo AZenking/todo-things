@@ -1,11 +1,12 @@
 import { addDaysKey, todayKey } from "./dates"
-import type { ChecklistItem, Heading, Project, Tag, Task } from "./types"
+import type { Area, ChecklistItem, Heading, Project, Tag, Task } from "./types"
 
 export interface SeedData {
   tasks: Task[]
   projects: Project[]
   headings: Heading[]
   tags: Tag[]
+  areas: Area[]
 }
 
 export const PROJECT_TRAVEL = "proj-travel"
@@ -20,6 +21,8 @@ export const TAG_FOCUS = "tag-focus"
 export const TAG_TRAVEL = "tag-travel"
 export const TAG_READING = "tag-reading"
 
+export const AREA_WORK = "area-work"
+
 export function createSeedData(now = Date.now()): SeedData {
   const today = todayKey(new Date(now))
   const day = (offset: number) => addDaysKey(today, offset)
@@ -29,11 +32,13 @@ export function createSeedData(now = Date.now()): SeedData {
       id: PROJECT_TRAVEL,
       name: "行前准备",
       notes: "京都之行 · 确认交通、住宿与随身物品。",
+      areaId: null,
+      tagIds: [],
       order: 0,
       createdAt: now,
     },
-    { id: PROJECT_WORK, name: "工作", notes: "", order: 1, createdAt: now },
-    { id: PROJECT_EMPTY, name: "", notes: "", order: 2, createdAt: now },
+    { id: PROJECT_WORK, name: "工作", notes: "", areaId: AREA_WORK, tagIds: [], order: 1, createdAt: now },
+    { id: PROJECT_EMPTY, name: "", notes: "", areaId: null, tagIds: [], order: 2, createdAt: now },
   ]
 
   const headings: Heading[] = [
@@ -42,10 +47,21 @@ export function createSeedData(now = Date.now()): SeedData {
   ]
 
   const tags: Tag[] = [
-    { id: TAG_WORK, name: "工作" },
-    { id: TAG_FOCUS, name: "专注" },
-    { id: TAG_TRAVEL, name: "出行" },
-    { id: TAG_READING, name: "阅读" },
+    { id: TAG_WORK, name: "工作", color: "#3e6db5", order: 0 },
+    { id: TAG_FOCUS, name: "专注", color: "#8f6ec9", order: 1 },
+    { id: TAG_TRAVEL, name: "出行", color: "#46a83c", order: 2 },
+    { id: TAG_READING, name: "阅读", color: "#a4715b", order: 3 },
+  ]
+
+  const areas: Area[] = [
+    {
+      id: AREA_WORK,
+      name: "工作",
+      notes: "",
+      tagIds: [TAG_WORK],
+      order: 0,
+      createdAt: now,
+    },
   ]
 
   const checklist = (items: [string, boolean][]): ChecklistItem[] =>
@@ -58,6 +74,7 @@ export function createSeedData(now = Date.now()): SeedData {
     checklist?: ChecklistItem[]
     tagIds?: string[]
     projectId?: string | null
+    areaId?: string | null
     headingId?: string | null
     plannedDate?: string | null
     deadlineDate?: string | null
@@ -80,6 +97,7 @@ export function createSeedData(now = Date.now()): SeedData {
       checklist: input.checklist ?? [],
       tagIds: input.tagIds ?? [],
       projectId,
+      areaId: input.areaId ?? null,
       headingId: input.headingId ?? null,
       plannedDate,
       deadlineDate,
@@ -227,5 +245,5 @@ export function createSeedData(now = Date.now()): SeedData {
     }),
   ]
 
-  return { tasks, projects, headings, tags }
+  return { tasks, projects, headings, tags, areas }
 }

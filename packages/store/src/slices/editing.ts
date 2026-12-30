@@ -168,6 +168,7 @@ export function createEditingActions(
       let organized = false
 
       const view: View = state.view
+      let areaId: string | null = options.areaId ?? null
       switch (view.type) {
         case "today":
           plannedDate = today
@@ -187,6 +188,12 @@ export function createEditingActions(
           headingId = options.headingId ?? null
           organized = true
           break
+        case "area":
+          areaId = view.areaId
+          organized = true
+          break
+        case "tag":
+          break
         case "inbox":
           break
         case "upcoming":
@@ -204,6 +211,7 @@ export function createEditingActions(
         checklist: [],
         tagIds: [],
         projectId,
+        areaId,
         headingId,
         plannedDate,
         deadlineDate: null,

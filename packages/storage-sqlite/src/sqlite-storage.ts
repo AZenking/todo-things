@@ -1,4 +1,13 @@
-import { clone, type Heading, type Project, type SeedData, type SortOrders, type Tag, type Task } from "@todo-things/core"
+import {
+  clone,
+  type Area,
+  type Heading,
+  type Project,
+  type SeedData,
+  type SortOrders,
+  type Tag,
+  type Task,
+} from "@todo-things/core"
 import {
   META_SEEDED,
   META_SORT,
@@ -6,9 +15,9 @@ import {
   type StorageTransaction,
   type TodoStorage,
 } from "@todo-things/storage"
-import { SCHEMA_STATEMENTS, type SqlDriver, type SqlValue } from "./driver"
+import { MIGRATION_COLUMNS, SCHEMA_STATEMENTS, type SqlDriver, type SqlValue } from "./driver"
 
-export { SCHEMA_STATEMENTS, type SqlDriver, type SqlValue } from "./driver"
+export { MIGRATION_COLUMNS, SCHEMA_STATEMENTS, type SqlDriver, type SqlValue } from "./driver"
 
 /** Keeps SQLite's default 999 host-parameter limit headroom. */
 const DELETE_CHUNK = 500
@@ -20,6 +29,7 @@ interface TaskRow {
   checklist: string
   tag_ids: string
   project_id: string | null
+  area_id: string | null
   heading_id: string | null
   planned_date: string | null
   deadline_date: string | null
@@ -36,9 +46,25 @@ interface TaskRow {
   sort_order: number
 }
 
-type ProjectRow = { id: string; name: string; notes: string; sort_order: number; created_at: number }
+type ProjectRow = {
+  id: string
+  name: string
+  notes: string
+  area_id: string | null
+  tag_ids: string
+  sort_order: number
+  created_at: number
+}
 type HeadingRow = { id: string; project_id: string; name: string; sort_order: number }
-type TagRow = { id: string; name: string }
+type TagRow = { id: string; name: string; color: string | null; sort_order: number | null }
+type AreaRow = {
+  id: string
+  name: string
+  notes: string
+  tag_ids: string
+  sort_order: number
+  created_at: number
+}
 type MetaRow = { key: string; value: string }
 
 function parseJson<T>(raw: string | null, fallback: T, context: string): T {
@@ -58,6 +84,7 @@ function toTaskParams(task: Task): SqlValue[] {
     JSON.stringify(task.checklist),
     JSON.stringify(task.tagIds),
     task.projectId,
+    task.areaId,
     task.headingId,
     task.plannedDate,
     task.deadlineDate,
@@ -83,6 +110,7 @@ function fromTaskRow(row: TaskRow): Task {
     checklist: parseJson(row.checklist, [], `检查项 ${row.id}`),
     tagIds: parseJson(row.tag_ids, [], `标签 ${row.id}`),
     projectId: row.project_id,
+    areaId: row.area_id,
     headingId: row.heading_id,
     plannedDate: row.planned_date,
     deadlineDate: row.deadline_date,
@@ -107,6 +135,7 @@ const TASK_COLUMNS = [
   "checklist",
   "tag_ids",
   "project_id",
+  "area_id",
   "heading_id",
   "planned_date",
   "deadline_date",
@@ -142,16 +171,28 @@ export class SqliteStorage implements TodoStorage {
   private async ensureSchema(): Promise<void> {
     if (this.schemaReady) return
     for (const statement of SCHEMA_STATEMENTS) await this.driver.run(statement)
+    // Extend databases created by the v1 schema: only add columns that are missing so
+    // repeated opens stay idempotent and old rows keep their values.
+    for (const { table, column, definition } of MIGRATION_COLUMNS) {
+      const rows = await this.driver.all<{ name: string }>(`PRAGMA table_info(${table})`)
+      if (rows.some((row) => row.name === column)) continue
+      await this.driver.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+    }
     this.schemaReady = true
   }
 
   async load(): Promise<StorageSnapshot> {
     await this.ensureSchema()
-    const [taskRows, projectRows, headingRows, tagRows, metaRows] = await Promise.all([
+    const [taskRows, projectRows, headingRows, tagRows, areaRows, metaRows] = await Promise.all([
       this.driver.all<TaskRow>(`SELECT ${TASK_COLUMNS.join(", ")} FROM tasks`),
-      this.driver.all<ProjectRow>("SELECT id, name, notes, sort_order, created_at FROM projects"),
+      this.driver.all<ProjectRow>(
+        "SELECT id, name, notes, area_id, tag_ids, sort_order, created_at FROM projects",
+      ),
       this.driver.all<HeadingRow>("SELECT id, project_id, name, sort_order FROM headings"),
-      this.driver.all<TagRow>("SELECT id, name FROM tags"),
+      this.driver.all<TagRow>("SELECT id, name, color, sort_order FROM tags"),
+      this.driver.all<AreaRow>(
+        "SELECT id, name, notes, tag_ids, sort_order, created_at FROM areas",
+      ),
       this.driver.all<MetaRow>("SELECT key, value FROM meta"),
     ])
     const meta = new Map(metaRows.map((row) => [row.key, row.value]))
@@ -159,6 +200,8 @@ export class SqliteStorage implements TodoStorage {
       id: row.id,
       name: row.name,
       notes: row.notes,
+      areaId: row.area_id,
+      tagIds: parseJson<string[]>(row.tag_ids, [], `项目标签 ${row.id}`),
       order: row.sort_order,
       createdAt: row.created_at,
     }))
@@ -168,12 +211,26 @@ export class SqliteStorage implements TodoStorage {
       name: row.name,
       order: row.sort_order,
     }))
-    const tags: Tag[] = tagRows.map((row) => ({ id: row.id, name: row.name }))
+    const tags: Tag[] = tagRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      ...(row.color !== null ? { color: row.color } : {}),
+      ...(row.sort_order !== null ? { order: row.sort_order } : {}),
+    }))
+    const areas: Area[] = areaRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      notes: row.notes,
+      tagIds: parseJson<string[]>(row.tag_ids, [], `领域标签 ${row.id}`),
+      order: row.sort_order,
+      createdAt: row.created_at,
+    }))
     return {
       tasks: taskRows.map(fromTaskRow),
       projects,
       headings,
       tags,
+      areas,
       sortOrders: parseJson<SortOrders>(meta.get(META_SORT) ?? null, {}, "视图排序"),
       seeded: parseJson<unknown>(meta.get(META_SEEDED) ?? null, false, "seeded") === true,
     }
@@ -203,12 +260,14 @@ export class SqliteStorage implements TodoStorage {
       await this.driver.run("DELETE FROM projects")
       await this.driver.run("DELETE FROM headings")
       await this.driver.run("DELETE FROM tags")
+      await this.driver.run("DELETE FROM areas")
       await this.driver.run("DELETE FROM meta")
       const tx = this.createTx()
       for (const task of sample.tasks) await tx.putTask(clone(task))
       for (const project of sample.projects) await tx.putProject(project)
       for (const heading of sample.headings) await tx.putHeading(heading)
       for (const tag of sample.tags) await tx.putTag(tag)
+      for (const area of sample.areas) await tx.putArea(area)
       await tx.putSortOrders({})
       await tx.setSeeded(true)
     })
@@ -244,10 +303,19 @@ export class SqliteStorage implements TodoStorage {
       putProject: async (project) => {
         if (typeof project?.id !== "string") throw new Error("putProject 需要 string id")
         await driver.run(
-          `INSERT INTO projects (id, name, notes, sort_order, created_at) VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO projects (id, name, notes, area_id, tag_ids, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET name = excluded.name, notes = excluded.notes,
+             area_id = excluded.area_id, tag_ids = excluded.tag_ids,
              sort_order = excluded.sort_order, created_at = excluded.created_at`,
-          [project.id, project.name, project.notes, project.order, project.createdAt],
+          [
+            project.id,
+            project.name,
+            project.notes,
+            project.areaId,
+            JSON.stringify(project.tagIds),
+            project.order,
+            project.createdAt,
+          ],
         )
       },
       putHeading: async (heading) => {
@@ -262,8 +330,20 @@ export class SqliteStorage implements TodoStorage {
       putTag: async (tag) => {
         if (typeof tag?.id !== "string") throw new Error("putTag 需要 string id")
         await driver.run(
-          "INSERT INTO tags (id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name",
-          [tag.id, tag.name],
+          `INSERT INTO tags (id, name, color, sort_order) VALUES (?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color,
+             sort_order = excluded.sort_order`,
+          [tag.id, tag.name, tag.color ?? null, tag.order ?? null],
+        )
+      },
+      putArea: async (area) => {
+        if (typeof area?.id !== "string") throw new Error("putArea 需要 string id")
+        await driver.run(
+          `INSERT INTO areas (id, name, notes, tag_ids, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET name = excluded.name, notes = excluded.notes,
+             tag_ids = excluded.tag_ids, sort_order = excluded.sort_order,
+             created_at = excluded.created_at`,
+          [area.id, area.name, area.notes, JSON.stringify(area.tagIds), area.order, area.createdAt],
         )
       },
       deleteProject: async (id) => {
@@ -277,6 +357,10 @@ export class SqliteStorage implements TodoStorage {
       deleteTag: async (id) => {
         if (typeof id !== "string") throw new Error("deleteTag 需要 string id")
         await driver.run("DELETE FROM tags WHERE id = ?", [id])
+      },
+      deleteArea: async (id) => {
+        if (typeof id !== "string") throw new Error("deleteArea 需要 string id")
+        await driver.run("DELETE FROM areas WHERE id = ?", [id])
       },
       putSortOrders: async (sortOrders) => {
         if (typeof sortOrders !== "object" || sortOrders === null || Array.isArray(sortOrders)) {

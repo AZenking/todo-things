@@ -15,7 +15,7 @@ import {
   Tag as TagIcon,
   X,
 } from "lucide-react"
-import { Checkbox } from "@todo-things/ui"
+import { Checkbox, TagDot } from "@todo-things/ui"
 import { Textarea } from "@todo-things/ui"
 import { TaskMoreMenu } from "@/components/TaskMoreMenu"
 import { DeadlinePicker } from "@/components/pickers/DeadlinePicker"
@@ -307,7 +307,9 @@ export function TaskEditor({ task }: { task: Task }) {
                 onClick={() => setOpenPicker("tag")}
               >
                 {taskTags.map((tag) => (
-                  <span key={tag.id}>#{tag.name}</span>
+                  <span key={tag.id} className="inline-flex items-center gap-1">
+                    <TagDot color={tag.color} />#{tag.name}
+                  </span>
                 ))}
               </button>
             )}

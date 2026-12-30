@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto"
+import Dexie, { type Table } from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { defineStorageContract } from "@todo-things/storage/contract-tests"
 import { DB_NAME, IndexedDbStorage, TodoThingsDB, META_SEEDED, META_SORT } from "../src"
@@ -43,26 +44,46 @@ defineStorageContract({
 })
 
 describe("IndexedDB storage specifics", () => {
-  it("keeps the production database name and v1 schema tables", async () => {
+  it("keeps the production database name and upgrades the v1 schema in place", async () => {
     expect(DB_NAME).toBe("todo-things-v3")
     const db = new TodoThingsDB()
     expect(db.name).toBe("todo-things-v3")
     expect(db.tables.map((table) => table.name).sort()).toEqual([
+      "areas",
       "headings",
       "meta",
       "projects",
       "tags",
       "tasks",
     ])
-    expect(db.verno).toBe(1)
+    expect(db.verno).toBe(2)
   })
 
   it("reads existing v1 data including seeded and sortOrders metadata rows", async () => {
     const name = uniqueName()
-    const db = new TodoThingsDB(name)
-    activeDbs.push(db)
-    await db.open()
-    await db.tasks.put({
+    // Write legacy rows through a v1-only schema, then reopen with the current class so
+    // the v2 upgrade pass actually runs over them.
+    class LegacyV1DB extends Dexie {
+      tasks!: Table<Record<string, unknown>, string>
+      projects!: Table<Record<string, unknown>, string>
+      headings!: Table<Record<string, unknown>, string>
+      tags!: Table<Record<string, unknown>, string>
+      meta!: Table<Record<string, unknown>, string>
+
+      constructor() {
+        super(name)
+        this.version(1).stores({
+          tasks: "id, status, projectId, headingId, plannedDate, deadlineDate",
+          projects: "id, order",
+          headings: "id, projectId, order",
+          tags: "id",
+          meta: "key",
+        })
+      }
+    }
+    const legacy = new LegacyV1DB()
+    await legacy.open()
+    await legacy.tasks.put({
       id: "legacy-task",
       title: "Existing task",
       notes: "kept",
@@ -84,21 +105,34 @@ describe("IndexedDB storage specifics", () => {
       previousStatus: null,
       order: 4,
     })
-    await db.projects.put({ id: "legacy-project", name: "Legacy", notes: "", order: 0, createdAt: 1 })
-    await db.tags.put({ id: "legacy-tag", name: "Legacy" })
-    await db.meta.bulkPut([
+    await legacy.projects.put({ id: "legacy-project", name: "Legacy", notes: "", order: 0, createdAt: 1 })
+    await legacy.tags.put({ id: "legacy-tag", name: "Legacy" })
+    await legacy.meta.bulkPut([
       { key: META_SEEDED, value: true },
       { key: META_SORT, value: { today: ["legacy-task"] } },
     ])
+    legacy.close()
 
+    // Opening through the storage adapter runs the v2 upgrade pass, which fills the new
+    // container fields so old rows match the current record shape.
+    const db = new TodoThingsDB(name)
+    activeDbs.push(db)
     const storage = new IndexedDbStorage(db)
     const snapshot = await storage.load()
     expect(snapshot.seeded).toBe(true)
     expect(snapshot.tasks.map((task) => task.id)).toEqual(["legacy-task"])
     expect(snapshot.tasks[0]?.checklist).toHaveLength(1)
+    expect(snapshot.tasks[0]?.areaId).toBe(null)
     expect(snapshot.projects[0]?.name).toBe("Legacy")
+    expect(snapshot.projects[0]?.areaId).toBe(null)
+    expect(snapshot.projects[0]?.tagIds).toEqual([])
     expect(snapshot.tags[0]?.name).toBe("Legacy")
+    expect(snapshot.areas).toEqual([])
     expect(snapshot.sortOrders).toEqual({ today: ["legacy-task"] })
+    const upgraded = await db.tasks.get("legacy-task")
+    expect(upgraded?.areaId).toBe(null)
+    const upgradedProject = await db.projects.get("legacy-project")
+    expect(upgradedProject?.tagIds).toEqual([])
   })
 
   it("rejects and propagates task write failure without committing other entities", async () => {
@@ -106,7 +140,7 @@ describe("IndexedDB storage specifics", () => {
     const putSpy = vi.spyOn(storage.db.tasks, "put").mockRejectedValueOnce(new Error("quota exceeded"))
     await expect(
       storage.transaction(async (tx) => {
-        await tx.putProject({ id: "p", name: "Should not persist", notes: "", order: 0, createdAt: 1 })
+        await tx.putProject({ id: "p", name: "Should not persist", notes: "", areaId: null, tagIds: [], order: 0, createdAt: 1 })
         await tx.putTask({
           id: "t",
           title: "Fails",
@@ -114,6 +148,7 @@ describe("IndexedDB storage specifics", () => {
           checklist: [],
           tagIds: [],
           projectId: null,
+          areaId: null,
           headingId: null,
           plannedDate: null,
           deadlineDate: null,

@@ -11,7 +11,7 @@
 | [apps/web/src/main.tsx](apps/web/src/main.tsx) 挂载共享应用，[packages/app/src/AppShell.tsx](packages/app/src/AppShell.tsx) 组织页面、快捷键和响应式布局 | 保留共享应用，拆分两个启动入口 |
 | [apps/web/vite.config.ts](apps/web/vite.config.ts) 启用 VitePWA，[apps/desktop/vite.config.ts](apps/desktop/vite.config.ts) 不注册 Service Worker | 仅 Web 生成清单、离线缓存和 Service Worker |
 | [packages/store/src/appStore.ts](packages/store/src/appStore.ts) 通过注入的存储契约与平台能力读写，通知由应用层展示 | 按职责拆分状态，通过注入的接口读写数据，界面负责反馈 |
-| [packages/storage-indexeddb/src/db.ts](packages/storage-indexeddb/src/db.ts) 保留 todo-things-v3，包含任务、项目、分组、标签和元数据 | 保留 Web 数据库名称、版本升级路径及排序元数据，新增桌面存储实现 |
+| [packages/storage-indexeddb/src/db.ts](packages/storage-indexeddb/src/db.ts) 保留 todo-things-v3，v2 起新增 areas 表并补齐任务/项目的领域字段 | 保留 Web 数据库名称、版本升级路径及排序元数据，新增桌面存储实现 |
 | [packages/core/src](packages/core/src) 集中类型、日期与视图规则 | 提取纯业务逻辑，弹窗回调和编辑状态留在应用层 |
 
 保留 React、TypeScript、Vite、Tailwind CSS、shadcn/ui、Zustand、Motion 和 dnd-kit。当前 8 个视图与 11 个基础组件作为迁移基线。设计沿用 [DESIGN.md](DESIGN.md)。
@@ -70,11 +70,11 @@
 
 ## 4. 数据与生命周期
 
-1. 按任务、项目、分组、标签、视图排序和元数据定义读写契约。涉及多个实体的修改通过同一工作单元提交。Store 逐步拆出初始化、编辑、保存、撤销、导航和偏好设置。
+1. 按任务、项目、分组、标签、领域、视图排序和元数据定义读写契约。涉及多个实体的修改通过同一工作单元提交。Store 逐步拆出初始化、编辑、保存、撤销、导航和偏好设置。任务与项目的归属互斥：任务要么直属领域（`areaId`），要么属于项目（领域经项目继承）；删除领域把其项目和直属任务移到未归类，删除标签在同一事务内清理任务/项目/领域的引用。
 2. 支持即时界面反馈，只有本地事务成功后才确认已保存。永久删除和清空废纸篓必须等待提交。失败时恢复列表或保留可重试草稿，不能先提示成功。数据库打开失败进入恢复界面，禁止自动清库或用示例数据掩盖异常。
 3. 自动保存按实体顺序提交，避免旧写入覆盖新值。桌面退出时排空待写队列（关闭窗口时 flush 全部待写与失败重试，失败弹出确认，可取消退出）；手机切后台与页面隐藏时尽力提交（pagehide/visibilitychange），不能依赖退出回调完成持久化。
 4. 桌面壳先经 Dexie 过渡验证，现已默认 SQLite。浏览器、PWA 和桌面 WebView 不假设共享存储。Web 升级保留既有来源、数据库名和数据。桌面首次导入须有明确入口，不自动合并多个来源。
-5. 备份为带格式版本的 JSON（`todo-things-backup` v1，含任务、项目、分组、标签、视图排序与 seeded 元数据）。导入前做纯校验（ID、唯一性、引用、检查项、标签、日期格式、历史状态、排序引用），已有数据时先预览冲突并需明确确认；导入在单事务内整库替换，失败自动回滚保留源库，提交后重读核对数量。禁止双写与自动合并；桌面首启迁移复用同一导入路径。空库导入已由契约测试覆盖。
+5. 备份为带格式版本的 JSON（`todo-things-backup` v2，含任务、项目、分组、标签、领域、容器标签/归属字段、视图排序与 seeded 元数据）；仍可导入 v1 备份并自动补默认值（无领域、`areaId` null、项目 `tagIds` 空、标签无颜色）。导入前做纯校验（ID、唯一性、引用、检查项、标签、日期格式、历史状态、排序引用、任务归属互斥），已有数据时先预览冲突并需明确确认；导入在单事务内整库替换，失败自动回滚保留源库，提交后重读核对数量。禁止双写与自动合并；桌面首启迁移复用同一导入路径。空库导入已由契约测试覆盖。
 6. SQLite 写入由统一数据服务协调。独立快速录入窗口提交成功后通知主窗口按 ID 刷新。窗口各自持有内存状态，重新聚焦时补读遗漏变更。按窗口配置最小权限，快速录入无需任意 SQL、文件或系统命令权限。
 
 ## 5. 后续同步和提醒

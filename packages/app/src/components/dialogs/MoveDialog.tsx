@@ -7,22 +7,28 @@ import {
   DialogTitle,
 } from "@todo-things/ui"
 import { mobileSheetClass } from "@/components/dialogs/sheet"
-import { ProgressRing } from "@todo-things/ui"
+import { NavIcon, ProgressRing } from "@todo-things/ui"
 import { cn } from "@todo-things/ui"
 import { projectProgress } from "@todo-things/core"
 import { useAppStore } from "@/store"
 
+/** Move targets mirror Things 3: uncategorized, areas, then projects (indented under area). */
 export function MoveDialog() {
   const taskId = useAppStore((state) => state.moveDialogTaskId)
   const closeMoveDialog = useAppStore((state) => state.closeMoveDialog)
   const tasks = useAppStore((state) => state.tasks)
   const projects = useAppStore((state) => state.projects)
+  const areas = useAppStore((state) => state.areas)
   const draft = useAppStore((state) => state.draft)
   const moveTask = useAppStore((state) => state.moveTask)
+  const moveTaskToArea = useAppStore((state) => state.moveTaskToArea)
 
   const task = taskId
     ? (tasks.find((t) => t.id === taskId) ?? (draft?.id === taskId ? draft : null))
     : null
+
+  const buttonClass =
+    "flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-[14px] leading-5 text-ink outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-9"
 
   return (
     <Dialog
@@ -36,7 +42,7 @@ export function MoveDialog() {
           className={cn("w-[min(400px,calc(100vw-32px))] gap-2", mobileSheetClass)}
         >
           <DialogHeader className="pr-8">
-            <DialogTitle>移动到项目</DialogTitle>
+            <DialogTitle>移动到</DialogTitle>
             <DialogDescription className="truncate">
               {task.title.trim() || "未命名任务"}
             </DialogDescription>
@@ -46,45 +52,107 @@ export function MoveDialog() {
             <button
               type="button"
               data-move-target="none"
-              className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-[14px] leading-5 text-ink outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-9"
+              className={buttonClass}
               onClick={() => {
-                if (task.projectId) moveTask(task.id, null)
+                if (task.projectId || task.areaId) moveTask(task.id, null)
                 closeMoveDialog()
               }}
             >
               <Circle className="size-4 shrink-0 text-muted" strokeWidth={1.8} />
-              <span className="min-w-0 flex-1 truncate">无项目</span>
-              {!task.projectId && <Check className="size-4 text-accent" strokeWidth={2.2} />}
+              <span className="min-w-0 flex-1 truncate">未归类</span>
+              {!task.projectId && !task.areaId && (
+                <Check className="size-4 text-accent" strokeWidth={2.2} />
+              )}
             </button>
 
-            {projects.map((project) => {
-              const progress = projectProgress(tasks, project.id)
-              const selected = task.projectId === project.id
-              const name = project.name.trim()
+            {areas.map((area) => {
+              const selected = task.areaId === area.id
+              const name = area.name.trim()
               return (
-                <button
-                  key={project.id}
-                  type="button"
-                  data-move-target={project.id}
-                  className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-[14px] leading-5 text-ink outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-9"
-                  onClick={() => {
-                    if (!selected) moveTask(task.id, project.id)
-                    closeMoveDialog()
-                  }}
-                >
-                  <ProgressRing
-                    done={progress.done}
-                    total={progress.total}
-                    size={16}
-                    className="text-accent"
-                  />
-                  <span className={cn("min-w-0 flex-1 truncate", !name && "text-hint")}>
-                    {name || "新建项目"}
-                  </span>
-                  {selected && <Check className="size-4 text-accent" strokeWidth={2.2} />}
-                </button>
+                <div key={area.id}>
+                  <button
+                    type="button"
+                    data-move-target={area.id}
+                    className={buttonClass}
+                    onClick={() => {
+                      if (!selected) moveTaskToArea(task.id, area.id)
+                      closeMoveDialog()
+                    }}
+                  >
+                    <NavIcon name="area" size={16} />
+                    <span className={cn("min-w-0 flex-1 truncate", !name && "text-hint")}>
+                      {name || "新建领域"}
+                    </span>
+                    {selected && <Check className="size-4 text-accent" strokeWidth={2.2} />}
+                  </button>
+                  {projects
+                    .filter((project) => project.areaId === area.id)
+                    .map((project) => {
+                      const projectSelected = task.projectId === project.id
+                      const projectName = project.name.trim()
+                      const projectProgressValue = projectProgress(tasks, project.id)
+                      return (
+                        <button
+                          key={project.id}
+                          type="button"
+                          data-move-target={project.id}
+                          className={cn(buttonClass, "pl-[26px]")}
+                          onClick={() => {
+                            if (!projectSelected) moveTask(task.id, project.id)
+                            closeMoveDialog()
+                          }}
+                        >
+                          <ProgressRing
+                            done={projectProgressValue.done}
+                            total={projectProgressValue.total}
+                            size={16}
+                            className="text-accent"
+                          />
+                          <span
+                            className={cn("min-w-0 flex-1 truncate", !projectName && "text-hint")}
+                          >
+                            {projectName || "新建项目"}
+                          </span>
+                          {projectSelected && (
+                            <Check className="size-4 text-accent" strokeWidth={2.2} />
+                          )}
+                        </button>
+                      )
+                    })}
+                </div>
               )
             })}
+
+            {projects
+              .filter((project) => !project.areaId)
+              .map((project) => {
+                const selected = task.projectId === project.id
+                const name = project.name.trim()
+                const progress = projectProgress(tasks, project.id)
+                return (
+                  <button
+                    key={project.id}
+                    type="button"
+                    data-move-target={project.id}
+                    className={buttonClass}
+                    onClick={() => {
+                      if (!selected) moveTask(task.id, project.id)
+                      closeMoveDialog()
+                    }}
+                  >
+                    <ProgressRing
+                      done={progress.done}
+                      total={progress.total}
+                      size={16}
+                      className="text-accent"
+                    />
+                    <span className={cn("min-w-0 flex-1 truncate", !name && "text-hint")}>
+                      {name || "新建项目"}
+                    </span>
+                    {selected && <Check className="size-4 text-accent" strokeWidth={2.2} />}
+                  </button>
+                )
+              })}
           </div>
 
           <p className="text-[12px] leading-4 text-muted">

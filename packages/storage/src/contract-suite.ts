@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { createSeedData, type SeedData, type Task } from "@todo-things/core"
+import { createSeedData, type Area, type Project, type SeedData, type Tag, type Task } from "@todo-things/core"
 import { META_SEEDED, META_SORT, type TodoStorage } from "./types"
 
 export interface StorageContractOptions {
@@ -24,6 +24,7 @@ function sampleTask(id: string, title: string, overrides: Partial<Task> = {}): T
     checklist: [],
     tagIds: [],
     projectId: null,
+    areaId: null,
     headingId: null,
     plannedDate: null,
     deadlineDate: null,
@@ -76,6 +77,7 @@ export function defineStorageContract(options: StorageContractOptions): void {
         projects: [],
         headings: [],
         tags: [],
+        areas: [],
         sortOrders: {},
         seeded: false,
       })
@@ -92,6 +94,7 @@ export function defineStorageContract(options: StorageContractOptions): void {
       expect(sortedById(snapshot.projects)).toEqual(sortedById(seed.projects))
       expect(sortedById(snapshot.headings)).toEqual(sortedById(seed.headings))
       expect(sortedById(snapshot.tags)).toEqual(sortedById(seed.tags))
+      expect(sortedById(snapshot.areas)).toEqual(sortedById(seed.areas))
     })
 
     it("round-trips tasks, projects, headings, tags and sort orders", async () => {
@@ -106,9 +109,10 @@ export function defineStorageContract(options: StorageContractOptions): void {
         organized: true,
         order: 3,
       })
-      const project = { id: "proj-1", name: "Project", notes: "", order: 0, createdAt: 5 }
+      const project: Project = { id: "proj-1", name: "Project", notes: "", areaId: "area-1", tagIds: ["tag-1"], order: 0, createdAt: 5 }
       const heading = { id: "head-1", projectId: "proj-1", name: "Heading", order: 0 }
-      const tag = { id: "tag-1", name: "Focus" }
+      const tag: Tag = { id: "tag-1", name: "Focus", color: "#3e6db5", order: 2 }
+      const area: Area = { id: "area-1", name: "Area", notes: "note", tagIds: ["tag-1"], order: 1, createdAt: 6 }
       const sortOrders = { inbox: ["task-1"], "project:proj-1": ["task-1"] }
 
       await storage.transaction(async (tx) => {
@@ -116,6 +120,7 @@ export function defineStorageContract(options: StorageContractOptions): void {
         await tx.putProject(project)
         await tx.putHeading(heading)
         await tx.putTag(tag)
+        await tx.putArea(area)
         await tx.putSortOrders(sortOrders)
         await tx.setSeeded(true)
       })
@@ -125,8 +130,22 @@ export function defineStorageContract(options: StorageContractOptions): void {
       expect(snapshot.projects).toEqual([project])
       expect(snapshot.headings).toEqual([heading])
       expect(snapshot.tags).toEqual([tag])
+      expect(snapshot.areas).toEqual([area])
       expect(snapshot.sortOrders).toEqual(sortOrders)
       expect(snapshot.seeded).toBe(true)
+    })
+
+    it("keeps optional tag color and order when absent (v1 compatibility)", async () => {
+      const storage = await open()
+      await storage.transaction(async (tx) => {
+        await tx.putTask(sampleTask("t-a", "A", { areaId: "area-x" }))
+        await tx.putArea({ id: "area-x", name: "X", notes: "", tagIds: [], order: 0, createdAt: 1 })
+        await tx.putTag({ id: "tag-bare", name: "Bare" })
+      })
+      const snapshot = await storage.load()
+      expect(snapshot.tags).toEqual([{ id: "tag-bare", name: "Bare" }])
+      expect(snapshot.tasks[0]?.areaId).toBe("area-x")
+      expect(snapshot.areas).toEqual([{ id: "area-x", name: "X", notes: "", tagIds: [], order: 0, createdAt: 1 }])
     })
 
     it("updates and deletes records by id", async () => {
@@ -164,8 +183,9 @@ export function defineStorageContract(options: StorageContractOptions): void {
       await expect(
         storage.transaction(async (tx) => {
           await tx.putTask(sampleTask("new-task", "Should roll back"))
-          await tx.putProject({ id: "new-project", name: "Rollback", notes: "", order: 9, createdAt: 1 })
+          await tx.putProject({ id: "new-project", name: "Rollback", notes: "", areaId: null, tagIds: [], order: 9, createdAt: 1 })
           await tx.putTag({ id: "new-tag", name: "Rollback" })
+          await tx.putArea({ id: "new-area", name: "Rollback", notes: "", tagIds: [], order: 1, createdAt: 1 })
           await tx.putSortOrders({ inbox: ["new-task"] })
           await tx.setSeeded(false)
           throw new Error("simulated transaction failure")
@@ -177,6 +197,7 @@ export function defineStorageContract(options: StorageContractOptions): void {
       expect(after.tasks).toEqual(original.tasks)
       expect(after.projects).toEqual(original.projects)
       expect(after.tags).toEqual(original.tags)
+      expect(after.areas).toEqual(original.areas)
       expect(after.sortOrders).toEqual(original.sortOrders)
     })
 
@@ -194,19 +215,21 @@ export function defineStorageContract(options: StorageContractOptions): void {
       ).rejects.toBeTruthy()
     })
 
-    it("deletes projects, headings and tags by id inside a transaction", async () => {
+    it("deletes projects, headings, tags and areas by id inside a transaction", async () => {
       const storage = await open()
       await storage.transaction(async (tx) => {
         await tx.putTask(sampleTask("t-1", "Task"))
-        await tx.putProject({ id: "p-1", name: "Project", notes: "", order: 0, createdAt: 1 })
+        await tx.putProject({ id: "p-1", name: "Project", notes: "", areaId: null, tagIds: [], order: 0, createdAt: 1 })
         await tx.putHeading({ id: "h-1", projectId: "p-1", name: "Heading", order: 0 })
         await tx.putTag({ id: "tag-1", name: "Focus" })
+        await tx.putArea({ id: "a-1", name: "Area", notes: "", tagIds: [], order: 0, createdAt: 1 })
         await tx.setSeeded(true)
       })
       await storage.transaction(async (tx) => {
         await tx.deleteProject("p-1")
         await tx.deleteHeading("h-1")
         await tx.deleteTag("tag-1")
+        await tx.deleteArea("a-1")
         await tx.deleteTask("t-1")
       })
       const snapshot = await storage.load()
@@ -214,7 +237,22 @@ export function defineStorageContract(options: StorageContractOptions): void {
       expect(snapshot.projects).toEqual([])
       expect(snapshot.headings).toEqual([])
       expect(snapshot.tags).toEqual([])
+      expect(snapshot.areas).toEqual([])
       expect(snapshot.seeded).toBe(true)
+    })
+
+    it("upserts areas and reflects edits on reload", async () => {
+      const storage = await open()
+      const area: Area = { id: "a-1", name: "Area", notes: "", tagIds: ["tag-1"], order: 0, createdAt: 1 }
+      await storage.transaction(async (tx) => {
+        await tx.putArea(area)
+        await tx.putTag({ id: "tag-1", name: "Focus" })
+      })
+      await storage.transaction(async (tx) => {
+        await tx.putArea({ ...area, name: "Renamed", tagIds: [] })
+      })
+      const snapshot = await storage.load()
+      expect(snapshot.areas).toEqual([{ ...area, name: "Renamed", tagIds: [] }])
     })
 
     it("resets to sample data without leftovers and clears sort orders", async () => {
@@ -225,13 +263,15 @@ export function defineStorageContract(options: StorageContractOptions): void {
         await tx.putTask(sampleTask("extra", "Extra"))
         await tx.putSortOrders({ today: ["extra"] })
       })
-      const nextSeed = { ...seed, tags: [{ id: "t-new", name: "New" }] }
+      const nextSeed = { ...seed, tags: [{ id: "t-new", name: "New" }], areas: [{ id: "a-new", name: "New area", notes: "", tagIds: [], order: 0, createdAt: 1 }] }
       await storage.seed(nextSeed)
       const snapshot = await storage.load()
       expect(snapshot.seeded).toBe(true)
       expect(snapshot.sortOrders).toEqual({})
       expect(sortedById(snapshot.tasks)).toEqual(sortedById(nextSeed.tasks))
       expect(sortedById(snapshot.tags)).toEqual(sortedById(nextSeed.tags))
+      expect(sortedById(snapshot.areas)).toEqual(sortedById(nextSeed.areas))
+      expect(sortedById(snapshot.projects)).toEqual(sortedById(nextSeed.projects))
     })
   })
 }

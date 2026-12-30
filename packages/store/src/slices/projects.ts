@@ -8,13 +8,15 @@ export function createProjectActions(
   ctx: StoreContext,
 ): Pick<AppStoreActions, "createProject" | "updateProject" | "createHeading" | "resetSampleData"> {
   return {
-    createProject: async () => {
+    createProject: async (options: { areaId?: string | null } = {}) => {
       if (!ctx.get().closeEditor()) return null
       const maxOrder = ctx.get().projects.reduce((max, project) => Math.max(max, project.order), -1)
       const project: Project = {
         id: ctx.deps.newId(),
         name: "",
         notes: "",
+        areaId: options.areaId ?? null,
+        tagIds: [],
         order: maxOrder + 1,
         createdAt: ctx.deps.now(),
       }
@@ -78,7 +80,15 @@ export function createProjectActions(
       }
       applyLoadedSnapshot(
         ctx,
-        { tasks: seed.tasks, projects: seed.projects, headings: seed.headings, tags: seed.tags, sortOrders: {}, seeded: true },
+        {
+          tasks: seed.tasks,
+          projects: seed.projects,
+          headings: seed.headings,
+          tags: seed.tags,
+          areas: seed.areas,
+          sortOrders: {},
+          seeded: true,
+        },
         "已重置示例数据",
       )
     },

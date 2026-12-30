@@ -25,6 +25,7 @@ export const SCHEMA_STATEMENTS = [
     checklist TEXT NOT NULL,
     tag_ids TEXT NOT NULL,
     project_id TEXT,
+    area_id TEXT,
     heading_id TEXT,
     planned_date TEXT,
     deadline_date TEXT,
@@ -44,6 +45,8 @@ export const SCHEMA_STATEMENTS = [
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     notes TEXT NOT NULL,
+    area_id TEXT,
+    tag_ids TEXT NOT NULL,
     sort_order REAL NOT NULL,
     created_at INTEGER NOT NULL
   )`,
@@ -55,10 +58,33 @@ export const SCHEMA_STATEMENTS = [
   )`,
   `CREATE TABLE IF NOT EXISTS tags (
     id TEXT PRIMARY KEY,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    color TEXT,
+    sort_order REAL
+  )`,
+  `CREATE TABLE IF NOT EXISTS areas (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    tag_ids TEXT NOT NULL,
+    sort_order REAL NOT NULL,
+    created_at INTEGER NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   )`,
+]
+
+/**
+ * Columns added after the first release. Fresh databases get them from the CREATE
+ * statements above; existing databases are extended idempotently by inspecting
+ * `PRAGMA table_info`, so a v1 database keeps its rows and gains only the new columns.
+ */
+export const MIGRATION_COLUMNS: { table: string; column: string; definition: string }[] = [
+  { table: "tasks", column: "area_id", definition: "TEXT" },
+  { table: "projects", column: "area_id", definition: "TEXT" },
+  { table: "projects", column: "tag_ids", definition: "TEXT NOT NULL DEFAULT '[]'" },
+  { table: "tags", column: "color", definition: "TEXT" },
+  { table: "tags", column: "sort_order", definition: "REAL" },
 ]

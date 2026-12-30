@@ -10,12 +10,15 @@ import { HeadingDialog } from "@/components/dialogs/HeadingDialog"
 import { MobileNavDialog } from "@/components/dialogs/MobileNavDialog"
 import { MoveDialog } from "@/components/dialogs/MoveDialog"
 import { SearchDialog } from "@/components/dialogs/SearchDialog"
+import { TagManagerDialog } from "@/components/dialogs/TagManagerDialog"
 import { useMobileKeyboardOpen } from "@/hooks/useMobileKeyboardOpen"
+import { AreaView } from "@/screens/AreaView"
 import { AnytimeView } from "@/screens/AnytimeView"
 import { InboxView } from "@/screens/InboxView"
 import { LogbookView } from "@/screens/LogbookView"
 import { ProjectView } from "@/screens/ProjectView"
 import { SomedayView } from "@/screens/SomedayView"
+import { TagView } from "@/screens/TagView"
 import { TodayView } from "@/screens/TodayView"
 import { TrashView } from "@/screens/TrashView"
 import { UpcomingView } from "@/screens/UpcomingView"
@@ -27,7 +30,10 @@ function FloatingNewButton() {
   const newTask = useAppStore((state) => state.newTask)
   const keyboardOpen = useMobileKeyboardOpen()
   const hiddenView =
-    view.type === "upcoming" || view.type === "logbook" || view.type === "trash"
+    view.type === "upcoming" ||
+    view.type === "logbook" ||
+    view.type === "trash" ||
+    view.type === "tag"
   if (hiddenView || editingId || keyboardOpen) return null
   return (
     <button
@@ -59,6 +65,10 @@ function CurrentView({ view }: { view: View }) {
       return <TrashView />
     case "project":
       return <ProjectView projectId={view.projectId} />
+    case "area":
+      return <AreaView areaId={view.areaId} />
+    case "tag":
+      return <TagView tagId={view.tagId} />
   }
 }
 
@@ -131,7 +141,14 @@ export function AppShell() {
     }
   }, [storeApi])
 
-  const viewKey = view.type === "project" ? `project:${view.projectId}` : view.type
+  const viewKey =
+    view.type === "project"
+      ? `project:${view.projectId}`
+      : view.type === "area"
+        ? `area:${view.areaId}`
+        : view.type === "tag"
+          ? `tag:${view.tagId}`
+          : view.type
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
   }, [viewKey])
@@ -268,6 +285,7 @@ export function AppShell() {
         <MoveDialog />
         <HeadingDialog />
         <SearchDialog />
+        <TagManagerDialog />
         <MobileNavDialog />
       </div>
     </TooltipProvider>

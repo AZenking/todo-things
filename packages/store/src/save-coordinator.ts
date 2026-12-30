@@ -1,4 +1,4 @@
-import { clone, type Project, type SortOrders, type Task } from "@todo-things/core"
+import { clone, type Area, type Project, type SortOrders, type Task } from "@todo-things/core"
 import type { StorageSnapshot, TodoStorage } from "@todo-things/storage"
 
 export interface SaveCoordinatorOptions {
@@ -8,8 +8,10 @@ export interface SaveCoordinatorOptions {
   delayMs: number
   getTask: (id: string) => Task | undefined
   getProject: (id: string) => Project | undefined
+  getArea: (id: string) => Area | undefined
   onTaskError: (taskId: string, error: unknown) => void
   onProjectError: (projectId: string, error: unknown) => void
+  onAreaError: (areaId: string, error: unknown) => void
 }
 
 /**
@@ -24,6 +26,7 @@ export class SaveCoordinator {
   private readonly lastTasks = new Map<string, string>()
   private readonly lastProjects = new Map<string, string>()
   private readonly failedKeys = new Set<string>()
+  private readonly lastAreas = new Map<string, string>()
   private lastSortOrders: string | null = null
 
   constructor(options: SaveCoordinatorOptions) {
@@ -36,6 +39,8 @@ export class SaveCoordinator {
     for (const task of snapshot.tasks) this.lastTasks.set(task.id, JSON.stringify(task))
     this.lastProjects.clear()
     for (const project of snapshot.projects) this.lastProjects.set(project.id, JSON.stringify(project))
+    this.lastAreas.clear()
+    for (const area of snapshot.areas) this.lastAreas.set(area.id, JSON.stringify(area))
     this.lastSortOrders = JSON.stringify(snapshot.sortOrders)
   }
 
@@ -47,11 +52,15 @@ export class SaveCoordinator {
     this.lastProjects.set(project.id, JSON.stringify(project))
   }
 
+  markAreaPersisted(area: Area): void {
+    this.lastAreas.set(area.id, JSON.stringify(area))
+  }
+
   markSortOrdersPersisted(sortOrders: SortOrders): void {
     this.lastSortOrders = JSON.stringify(sortOrders)
   }
 
-  private timerKey(kind: "task" | "project", id: string): string {
+  private timerKey(kind: "task" | "project" | "area", id: string): string {
     return `${kind}:${id}`
   }
 
@@ -101,6 +110,7 @@ export class SaveCoordinator {
       const id = key.slice(separator + 1)
       if (kind === "task") flushed.push(this.saveTaskNow(id))
       else if (kind === "project") flushed.push(this.saveProjectNow(id))
+      else if (kind === "area") flushed.push(this.saveAreaNow(id))
     }
     await this.waitForIdle()
     const results = await Promise.all(flushed.map((write) => write.catch(() => false)))
@@ -191,6 +201,38 @@ export class SaveCoordinator {
     const handle = this.options.schedule(() => {
       this.timers.delete(key)
       void this.saveProjectNow(projectId)
+    }, this.options.delayMs)
+    this.timers.set(key, handle)
+  }
+
+  /** Persists the latest in-memory snapshot of an area immediately (serialized per id). */
+  saveAreaNow(areaId: string): Promise<boolean> {
+    this.clearTimer(this.timerKey("area", areaId))
+    return this.enqueue(this.timerKey("area", areaId), async () => {
+      const area = this.options.getArea(areaId)
+      if (!area) return true
+      const snapshot = clone(area)
+      const encoded = JSON.stringify(snapshot)
+      if (this.lastAreas.get(areaId) === encoded) return true
+      try {
+        await this.options.storage.transaction((tx) => tx.putArea(snapshot))
+        this.lastAreas.set(areaId, encoded)
+        this.failedKeys.delete(this.timerKey("area", areaId))
+        return true
+      } catch (error) {
+        this.failedKeys.add(this.timerKey("area", areaId))
+        this.options.onAreaError(areaId, error)
+        return false
+      }
+    })
+  }
+
+  saveAreaSoon(areaId: string): void {
+    const key = this.timerKey("area", areaId)
+    this.clearTimer(key)
+    const handle = this.options.schedule(() => {
+      this.timers.delete(key)
+      void this.saveAreaNow(areaId)
     }, this.options.delayMs)
     this.timers.set(key, handle)
   }

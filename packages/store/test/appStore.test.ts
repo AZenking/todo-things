@@ -25,6 +25,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     checklist: [],
     tagIds: [],
     projectId: null,
+    areaId: null,
     headingId: null,
     plannedDate: null,
     deadlineDate: null,
@@ -53,6 +54,15 @@ interface Harness {
 function createHarness(options: {
   tasks?: Task[]
   projects?: Project[]
+  tags?: { id: string; name: string; color?: string; order?: number }[]
+  areas?: {
+    id: string
+    name: string
+    notes: string
+    tagIds: string[]
+    order: number
+    createdAt: number
+  }[]
   seeded?: boolean
   kind?: "web" | "desktop"
   seed?: SeedData
@@ -61,6 +71,8 @@ function createHarness(options: {
   storage.seeded = options.seeded ?? true
   for (const task of options.tasks ?? []) storage.tasks.set(task.id, clone(task))
   for (const project of options.projects ?? []) storage.projects.set(project.id, clone(project))
+  for (const area of options.areas ?? []) storage.areas.set(area.id, clone(area))
+  for (const tag of options.tags ?? []) storage.tags.set(tag.id, clone(tag))
   const platform = new TestPlatform(options.kind ?? "web")
   const notices: AppNotice[] = []
   let idCounter = 0
@@ -369,8 +381,9 @@ describe("backup export and import", () => {
     expect(saved.filename).toMatch(/^todo-things-backup-\d{8}-\d{6}\.json$/)
     const file = JSON.parse(saved.content)
     expect(file.format).toBe("todo-things-backup")
-    expect(file.version).toBe(1)
+    expect(file.version).toBe(2)
     expect(file.data.tasks).toHaveLength(1)
+    expect(file.data.areas).toEqual([])
     expect(file.data.seeded).toBe(true)
   })
 
@@ -379,13 +392,14 @@ describe("backup export and import", () => {
     const seed = seedData()
     const backup = {
       format: "todo-things-backup",
-      version: 1,
+      version: 2,
       exportedAt: "2026-12-29T00:00:00.000Z",
       data: {
         tasks: seed.tasks,
         projects: seed.projects,
         headings: seed.headings,
         tags: seed.tags,
+        areas: seed.areas,
         sortOrders: {},
         seeded: true,
       },
@@ -395,6 +409,7 @@ describe("backup export and import", () => {
     const state = h.store.getState()
     expect(state.tasks).toHaveLength(seed.tasks.length)
     expect(state.projects.map((project) => project.id)).toEqual(["proj-travel", "proj-work", "proj-empty"])
+    expect(state.areas.map((area) => area.id)).toEqual(["area-work"])
     expect(state.confirmDialog).toBeNull()
     expect(h.notices.at(-1)?.type).toBe("success")
     expect(h.storage.tasks.size).toBe(seed.tasks.length)
@@ -448,13 +463,14 @@ describe("backup export and import", () => {
       name: "backup.json",
       content: JSON.stringify({
         format: "todo-things-backup",
-        version: 1,
+        version: 2,
         exportedAt: "2026-12-29T00:00:00.000Z",
         data: {
           tasks: seed.tasks,
           projects: seed.projects,
           headings: seed.headings,
           tags: seed.tags,
+          areas: seed.areas,
           sortOrders: {},
           seeded: true,
         },
@@ -525,5 +541,179 @@ describe("flushForExit", () => {
     h.store.getState().newTask()
     await expect(h.store.getState().flushForExit()).resolves.toBe(true)
     expect(h.storage.tasks.has("new-1")).toBe(false)
+  })
+})
+
+describe("areas, tags and containers", () => {
+  function makeArea(id: string, tagIds: string[] = []) {
+    return {
+      id,
+      name: `领域${id}`,
+      notes: "",
+      tagIds,
+      order: 0,
+      createdAt: NOW,
+    }
+  }
+
+  it("creates an area with a storage write and navigates to it", async () => {
+    h = createHarness()
+    await h.store.getState().initialize()
+    const id = await h.store.getState().createArea()
+    expect(id).toBe("new-1")
+    expect(h.store.getState().view).toEqual({ type: "area", areaId: "new-1" })
+    expect(h.storage.areas.get("new-1")?.name).toBe("")
+  })
+
+  it("moves a task into an area clearing project/heading, and back to uncategorized", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "t1", projectId: "p1", headingId: null, organized: true })],
+      projects: [
+        { id: "p1", name: "项目", notes: "", areaId: null, tagIds: [], order: 0, createdAt: NOW },
+      ],
+    })
+    await h.store.getState().initialize()
+    expect(h.store.getState().moveTaskToArea("t1", "area-1")).toBe(true)
+    let task = h.store.getState().tasks.find((item) => item.id === "t1")!
+    expect(task.areaId).toBe("area-1")
+    expect(task.projectId).toBeNull()
+    expect(task.organized).toBe(true)
+
+    expect(h.store.getState().moveTaskToArea("t1", null)).toBe(true)
+    task = h.store.getState().tasks.find((item) => item.id === "t1")!
+    expect(task.areaId).toBeNull()
+    expect(task.projectId).toBeNull()
+  })
+
+  it("keeps the container invariant: moving into a project clears areaId", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "t1", areaId: "area-1", organized: true })],
+      projects: [
+        { id: "p1", name: "项目", notes: "", areaId: null, tagIds: [], order: 0, createdAt: NOW },
+      ],
+    })
+    await h.store.getState().initialize()
+    h.store.getState().moveTask("t1", "p1")
+    const task = h.store.getState().tasks.find((item) => item.id === "t1")!
+    expect(task.projectId).toBe("p1")
+    expect(task.areaId).toBeNull()
+  })
+
+  it("newTask inside an area view assigns areaId and organizes the task", async () => {
+    h = createHarness({ areas: [makeArea("area-1")] })
+    await h.store.getState().initialize()
+    h.store.getState().navigate({ type: "area", areaId: "area-1" })
+    expect(h.store.getState().newTask()).toBe(true)
+    expect(h.store.getState().draft?.areaId).toBe("area-1")
+    expect(h.store.getState().draft?.organized).toBe(true)
+  })
+
+  it("deletes an area by moving its projects and direct tasks to uncategorized, with undo", async () => {
+    h = createHarness({
+      tasks: [
+        makeTask({ id: "direct", areaId: "area-1", organized: true }),
+        makeTask({ id: "inside", projectId: "p1", organized: true }),
+      ],
+      projects: [
+        { id: "p1", name: "内项目", notes: "", areaId: "area-1", tagIds: [], order: 0, createdAt: NOW },
+      ],
+      areas: [makeArea("area-1", ["tag-1"])],
+    })
+    await h.store.getState().initialize()
+    await h.store.getState().deleteArea("area-1")
+    const state = h.store.getState()
+    expect(state.areas).toHaveLength(0)
+    expect(state.projects.find((project) => project.id === "p1")?.areaId).toBeNull()
+    expect(state.tasks.find((task) => task.id === "direct")?.areaId).toBeNull()
+    // The project's task keeps its projectId; only the area link is cleared.
+    expect(state.tasks.find((task) => task.id === "inside")?.projectId).toBe("p1")
+    expect(state.tasks.find((task) => task.id === "inside")?.areaId).toBeNull()
+    expect(h.storage.areas.has("area-1")).toBe(false)
+
+    await h.store.getState().undoLast()
+    const restored = h.store.getState()
+    expect(restored.areas.map((area) => area.id)).toEqual(["area-1"])
+    expect(restored.projects.find((project) => project.id === "p1")?.areaId).toBe("area-1")
+    expect(restored.tasks.find((task) => task.id === "direct")?.areaId).toBe("area-1")
+    expect(h.storage.areas.has("area-1")).toBe(true)
+  })
+
+  it("keeps everything when the area deletion transaction fails", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "direct", areaId: "area-1", organized: true })],
+      areas: [makeArea("area-1")],
+    })
+    await h.store.getState().initialize()
+    h.storage.failPutTask = new Error("disk failure")
+    await h.store.getState().deleteArea("area-1")
+    const state = h.store.getState()
+    expect(state.areas).toHaveLength(1)
+    expect(state.tasks.find((task) => task.id === "direct")?.areaId).toBe("area-1")
+    expect(h.notices.at(-1)?.type).toBe("error")
+  })
+
+  it("moves a project between areas and offers undo", async () => {
+    h = createHarness({
+      projects: [
+        { id: "p1", name: "项目", notes: "", areaId: null, tagIds: [], order: 0, createdAt: NOW },
+      ],
+      areas: [makeArea("area-1")],
+    })
+    await h.store.getState().initialize()
+    expect(h.store.getState().moveProject("p1", "area-1")).toBe(true)
+    expect(h.store.getState().projects[0]?.areaId).toBe("area-1")
+    await settle()
+    expect(h.storage.projects.get("p1")?.areaId).toBe("area-1")
+    await h.store.getState().undoLast()
+    expect(h.store.getState().projects[0]?.areaId).toBeNull()
+    expect(h.storage.projects.get("p1")?.areaId).toBeNull()
+  })
+
+  it("creates a tag and deletes it, stripping every reference in one transaction", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "t1", tagIds: ["tag-x"] })],
+      projects: [
+        { id: "p1", name: "项目", notes: "", areaId: null, tagIds: ["tag-x"], order: 0, createdAt: NOW },
+      ],
+      areas: [makeArea("area-1", ["tag-x"])],
+      tags: [{ id: "tag-x", name: "X", order: 0 }],
+    })
+    await h.store.getState().initialize()
+    const created = await h.store.getState().createTag("新标签")
+    expect(created).toBe("new-1")
+    // The one existing tag has order 0, so the new tag takes the next slot.
+    expect(h.storage.tags.get("new-1")?.order).toBe(1)
+
+    await h.store.getState().deleteTag("tag-x")
+    const state = h.store.getState()
+    expect(state.tags.some((tag) => tag.id === "tag-x")).toBe(false)
+    expect(state.tasks.find((task) => task.id === "t1")?.tagIds).toEqual([])
+    expect(state.projects[0]?.tagIds).toEqual([])
+    expect(state.areas[0]?.tagIds).toEqual([])
+    expect(h.storage.tags.has("tag-x")).toBe(false)
+
+    await h.store.getState().undoLast()
+    const restored = h.store.getState()
+    expect(restored.tags.some((tag) => tag.id === "tag-x")).toBe(true)
+    expect(restored.tasks.find((task) => task.id === "t1")?.tagIds).toEqual(["tag-x"])
+    expect(restored.projects[0]?.tagIds).toEqual(["tag-x"])
+    expect(restored.areas[0]?.tagIds).toEqual(["tag-x"])
+  })
+
+  it("renames a tag and persists the color", async () => {
+    h = createHarness()
+    await h.store.getState().initialize()
+    const id = await h.store.getState().createTag("临时")
+    await h.store.getState().renameTag(id!, "正式")
+    await h.store.getState().setTagColor(id!, "#3e6db5")
+    expect(h.storage.tags.get(id!)?.name).toBe("正式")
+    expect(h.storage.tags.get(id!)?.color).toBe("#3e6db5")
+  })
+
+  it("seeds an unseeded harness database with the sample area", async () => {
+    h = createHarness({ seeded: false, seed: seedData() })
+    await h.store.getState().initialize()
+    expect(h.store.getState().areas.map((area) => area.id)).toEqual(["area-work"])
+    expect(h.storage.areas.get("area-work")?.tagIds).toEqual(["tag-work"])
   })
 })

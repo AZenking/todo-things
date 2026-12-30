@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
-import type { Heading, Project, SortOrders, Task, View } from "../src/types"
+import type { Area, Heading, Project, SortOrders, Task, View } from "../src/types"
 import {
+  areaProgress,
+  effectiveAreaId,
+  effectiveTagIds,
   isAnytimeTask,
   isEveningTask,
   isInboxTask,
@@ -8,6 +11,7 @@ import {
   isTaskVisibleInView,
   isTodayTask,
   isUpcomingTask,
+  projectFilterTagIds,
   projectPath,
   projectProgress,
   sortTasks,
@@ -27,6 +31,7 @@ function task(overrides: Partial<Task> = {}): Task {
     checklist: [],
     tagIds: [],
     projectId: null,
+    areaId: null,
     headingId: null,
     plannedDate: null,
     deadlineDate: null,
@@ -46,10 +51,13 @@ function task(overrides: Partial<Task> = {}): Task {
 }
 
 const projects: Project[] = [
-  { id: "p1", name: "行前准备", notes: "", order: 0, createdAt: 1 },
-  { id: "p2", name: "  ", notes: "", order: 1, createdAt: 2 },
+  { id: "p1", name: "行前准备", notes: "", areaId: null, tagIds: [], order: 0, createdAt: 1 },
+  { id: "p2", name: "  ", notes: "", areaId: null, tagIds: [], order: 1, createdAt: 2 },
 ]
 const headings: Heading[] = [{ id: "h1", projectId: "p1", name: "交通", order: 0 }]
+const areas: Area[] = [
+  { id: "a1", name: "工作", notes: "", tagIds: ["tag-area"], order: 0, createdAt: 1 },
+]
 
 describe("view membership", () => {
   it("keeps unorganized open tasks in Inbox", () => {
@@ -112,6 +120,12 @@ describe("view membership", () => {
     expect(isTaskVisibleInView(deleted, { type: "trash" }, TODAY)).toBe(true)
     expect(isTaskVisibleInView(task({ projectId: "p1" }), { type: "project", projectId: "p1" }, TODAY)).toBe(true)
     expect(isTaskVisibleInView(task({ projectId: "p2" }), { type: "project", projectId: "p1" }, TODAY)).toBe(false)
+    expect(
+      isTaskVisibleInView(task({ areaId: "a1", organized: true }), { type: "area", areaId: "a1" }, TODAY),
+    ).toBe(true)
+    expect(isTaskVisibleInView(task({ projectId: "p1" }), { type: "area", areaId: "a1" }, TODAY)).toBe(
+      false,
+    )
   })
 
   it("computes project progress excluding canceled and deleted tasks", () => {
@@ -124,6 +138,94 @@ describe("view membership", () => {
     ]
     expect(projectProgress(tasks, "p1")).toEqual({ done: 1, total: 2 })
     expect(projectProgress(tasks, "missing")).toEqual({ done: 0, total: 0 })
+  })
+})
+
+describe("areas and tag inheritance", () => {
+  const tagProjects: Project[] = [
+    { id: "p1", name: "行前准备", notes: "", areaId: "a1", tagIds: ["tag-project"], order: 0, createdAt: 1 },
+    { id: "p2", name: "独立", notes: "", areaId: null, tagIds: [], order: 1, createdAt: 2 },
+  ]
+
+  it("inherits tags from the project and its area without copying them onto the task", () => {
+    const inside = task({ projectId: "p1", tagIds: ["tag-own"] })
+    expect(effectiveTagIds(inside, tagProjects, areas)).toEqual(["tag-own", "tag-project", "tag-area"])
+    expect(inside.tagIds).toEqual(["tag-own"])
+    const direct = task({ areaId: "a1", organized: true })
+    expect(effectiveTagIds(direct, tagProjects, areas)).toEqual(["tag-area"])
+  })
+
+  it("drops inheritance once the task or project leaves the container", () => {
+    const moved = task({ projectId: "p2", tagIds: [] })
+    expect(effectiveTagIds(moved, tagProjects, areas)).toEqual([])
+    expect(effectiveTagIds(task(), tagProjects, areas)).toEqual([])
+  })
+
+  it("computes effective area membership through the project", () => {
+    expect(effectiveAreaId(task({ projectId: "p1" }), tagProjects)).toBe("a1")
+    expect(effectiveAreaId(task({ areaId: "a1" }), tagProjects)).toBe("a1")
+    expect(effectiveAreaId(task({ projectId: "p2" }), tagProjects)).toBeNull()
+  })
+
+  it("computes area progress across direct tasks and contained projects", () => {
+    const tasks = [
+      task({ id: "d", areaId: "a1", organized: true, status: "completed" }),
+      task({ id: "e", projectId: "p1", status: "open" }),
+      task({ id: "f", projectId: "p1", status: "canceled" }),
+      task({ id: "g", projectId: "p2", status: "open" }),
+    ]
+    expect(areaProgress(tasks, "a1", tagProjects)).toEqual({ done: 1, total: 2 })
+    expect(areaProgress(tasks, "missing", tagProjects)).toEqual({ done: 0, total: 0 })
+  })
+
+  it("collects project filter tags from project, area and open tasks", () => {
+    const tasks = [
+      task({ id: "e", projectId: "p1", tagIds: ["tag-own"] }),
+      task({ id: "done", projectId: "p1", tagIds: ["tag-done"], status: "completed" }),
+      task({ id: "other", projectId: "p2", tagIds: ["tag-x"] }),
+    ]
+    const tags = [
+      { id: "tag-area", order: 0 },
+      { id: "tag-project", order: 1 },
+      { id: "tag-own", order: 2 },
+      { id: "tag-done", order: 3 },
+      { id: "tag-x", order: 4 },
+    ]
+    expect(projectFilterTagIds("p1", tasks, tagProjects, areas, tags)).toEqual([
+      "tag-area",
+      "tag-project",
+      "tag-own",
+    ])
+  })
+
+  it("shows open tasks carrying the tag (directly or inherited) in the tag view", () => {
+    const lookup = { projects: tagProjects, areas }
+    const tagged = task({ projectId: "p1" })
+    expect(isTaskVisibleInView(tagged, { type: "tag", tagId: "tag-area" }, TODAY, lookup)).toBe(true)
+    expect(isTaskVisibleInView(tagged, { type: "tag", tagId: "tag-project" }, TODAY, lookup)).toBe(true)
+    expect(isTaskVisibleInView(task(), { type: "tag", tagId: "tag-area" }, TODAY, lookup)).toBe(false)
+    expect(
+      isTaskVisibleInView(
+        task({ areaId: "a1", organized: true }),
+        { type: "tag", tagId: "tag-area" },
+        TODAY,
+        lookup,
+      ),
+    ).toBe(true)
+    const completed = task({ projectId: "p1", status: "completed" })
+    expect(isTaskVisibleInView(completed, { type: "tag", tagId: "tag-area" }, TODAY, lookup)).toBe(
+      false,
+    )
+  })
+
+  it("routes direct area tasks to the area view and describes them in search", () => {
+    const direct = task({ areaId: "a1", organized: true })
+    expect(taskHomeView(direct, tagProjects, TODAY, areas)).toEqual({ type: "area", areaId: "a1" })
+    expect(taskSearchPath(direct, tagProjects, headings, TODAY, areas)).toBe("工作")
+    expect(taskHomeView(task({ projectId: "p1" }), tagProjects, TODAY, areas)).toEqual({
+      type: "project",
+      projectId: "p1",
+    })
   })
 })
 

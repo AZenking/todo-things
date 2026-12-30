@@ -45,7 +45,7 @@ export function TaskMoreMenu({
           <>
             <DropdownMenuItem onSelect={() => openMoveDialog(task.id)}>
               <Folder />
-              移动到项目…
+              移动到…
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => cancelTask(task.id)}>
               <X />

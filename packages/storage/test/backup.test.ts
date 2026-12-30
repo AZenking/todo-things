@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { clone, createSeedData, type Heading, type Project, type SortOrders, type Tag, type Task } from "@todo-things/core"
+import {
+  clone,
+  createSeedData,
+  type Area,
+  type Heading,
+  type Project,
+  type SortOrders,
+  type Tag,
+  type Task,
+} from "@todo-things/core"
 import {
   BACKUP_FORMAT_VERSION,
   backupFileName,
@@ -18,6 +27,7 @@ class MemoryStorage implements TodoStorage {
   projects = new Map<string, Project>()
   headings = new Map<string, Heading>()
   tags = new Map<string, Tag>()
+  areas = new Map<string, Area>()
   sortOrders: SortOrders = {}
   seeded = false
   failPutTag: Error | null = null
@@ -28,6 +38,7 @@ class MemoryStorage implements TodoStorage {
       projects: [...this.projects.values()].map(clone),
       headings: [...this.headings.values()].map(clone),
       tags: [...this.tags.values()].map(clone),
+      areas: [...this.areas.values()].map(clone),
       sortOrders: clone(this.sortOrders),
       seeded: this.seeded,
     }
@@ -39,6 +50,7 @@ class MemoryStorage implements TodoStorage {
       projects: [...this.projects.entries()],
       headings: [...this.headings.entries()],
       tags: [...this.tags.entries()],
+      areas: [...this.areas.entries()],
       sortOrders: this.sortOrders,
       seeded: this.seeded,
     }
@@ -57,9 +69,11 @@ class MemoryStorage implements TodoStorage {
         if (this.failPutTag) throw this.failPutTag
         this.tags.set(tag.id, clone(tag))
       },
+      putArea: async (area) => void this.areas.set(area.id, clone(area)),
       deleteProject: async (id) => void this.projects.delete(id),
       deleteHeading: async (id) => void this.headings.delete(id),
       deleteTag: async (id) => void this.tags.delete(id),
+      deleteArea: async (id) => void this.areas.delete(id),
       putSortOrders: async (sortOrders) => {
         this.sortOrders = clone(sortOrders)
       },
@@ -74,6 +88,7 @@ class MemoryStorage implements TodoStorage {
       this.projects = new Map(snapshot.projects)
       this.headings = new Map(snapshot.headings)
       this.tags = new Map(snapshot.tags)
+      this.areas = new Map(snapshot.areas)
       this.sortOrders = snapshot.sortOrders
       this.seeded = snapshot.seeded
       throw error
@@ -85,13 +100,24 @@ class MemoryStorage implements TodoStorage {
     this.projects.clear()
     this.headings.clear()
     this.tags.clear()
+    this.areas.clear()
     for (const task of sample.tasks) this.tasks.set(task.id, clone(task))
     for (const project of sample.projects) this.projects.set(project.id, clone(project))
     for (const heading of sample.headings) this.headings.set(heading.id, clone(heading))
     for (const tag of sample.tags) this.tags.set(tag.id, clone(tag))
+    for (const area of sample.areas) this.areas.set(area.id, clone(area))
     this.sortOrders = {}
     this.seeded = true
   }
+}
+
+const sampleArea: Area = {
+  id: "area-1",
+  name: "生活",
+  notes: "",
+  tagIds: ["tag-1"],
+  order: 0,
+  createdAt: 1,
 }
 
 function validBackupFileJson(): string {
@@ -105,6 +131,7 @@ function validBackupFileJson(): string {
           checklist: [{ id: "check-1", text: "passport", done: false }],
           tagIds: ["tag-1"],
           projectId: "proj-1",
+          areaId: null,
           headingId: null,
           plannedDate: "2026-01-05",
           deadlineDate: null,
@@ -120,16 +147,60 @@ function validBackupFileJson(): string {
           previousStatus: null,
           order: 0,
         },
+        {
+          id: "task-2",
+          title: "Direct area chore",
+          notes: "",
+          checklist: [],
+          tagIds: [],
+          projectId: null,
+          areaId: "area-1",
+          headingId: null,
+          plannedDate: null,
+          deadlineDate: null,
+          evening: false,
+          someday: false,
+          organized: true,
+          status: "open",
+          createdAt: 3,
+          updatedAt: 3,
+          completedAt: null,
+          canceledAt: null,
+          deletedAt: null,
+          previousStatus: null,
+          order: 1,
+        },
       ],
-      projects: [{ id: "proj-1", name: "Travel", notes: "", order: 0, createdAt: 1 }],
+      projects: [
+        { id: "proj-1", name: "Travel", notes: "", areaId: null, tagIds: ["tag-1"], order: 0, createdAt: 1 },
+      ],
       headings: [],
-      tags: [{ id: "tag-1", name: "Trip" }],
+      tags: [{ id: "tag-1", name: "Trip", color: "#46a83c", order: 0 }],
+      areas: [sampleArea],
       sortOrders: { inbox: ["task-1"] },
       seeded: true,
     },
     "2026-12-29T10:00:00.000Z",
   )
   return serializeBackup(backup)
+}
+
+/** A version-1 backup: same shape minus areas and the new container/tag fields. */
+function v1BackupFileJson(): string {
+  const parsed = JSON.parse(validBackupFileJson()) as Record<string, unknown>
+  parsed.version = 1
+  const data = parsed.data as Record<string, unknown>
+  delete data.areas
+  for (const project of data.projects as Record<string, unknown>[]) {
+    delete project.areaId
+    delete project.tagIds
+  }
+  for (const task of data.tasks as Record<string, unknown>[]) delete task.areaId
+  for (const tag of data.tags as Record<string, unknown>[]) {
+    delete tag.color
+    delete tag.order
+  }
+  return JSON.stringify(parsed)
 }
 
 describe("backup export", () => {
@@ -142,6 +213,7 @@ describe("backup export", () => {
         projects: seed.projects,
         headings: seed.headings,
         tags: seed.tags,
+        areas: seed.areas,
         sortOrders: { today: [firstSeedTaskId] },
         seeded: true,
       },
@@ -149,8 +221,10 @@ describe("backup export", () => {
     )
     expect(file.format).toBe("todo-things-backup")
     expect(file.version).toBe(BACKUP_FORMAT_VERSION)
+    expect(BACKUP_FORMAT_VERSION).toBe(2)
     expect(file.exportedAt).toBe("2026-12-29T00:00:00.000Z")
     expect(file.data.tasks).toHaveLength(seed.tasks.length)
+    expect(file.data.areas).toEqual(seed.areas)
     expect(file.data.sortOrders).toEqual({ today: [firstSeedTaskId] })
 
     const roundTrip = validateBackupFile(serializeBackup(file))
@@ -167,9 +241,21 @@ describe("backup validation", () => {
     expect(validateBackupFile("{not json").ok).toBe(false)
     expect(validateBackupFile(JSON.stringify({ hello: 1 })).ok).toBe(false)
     expect(validateBackupFile(JSON.stringify({ format: "todo-things-backup", version: 99, data: {} })).ok).toBe(false)
+    expect(validateBackupFile(JSON.stringify({ format: "todo-things-backup", version: 0, data: {} })).ok).toBe(false)
   })
 
-  it("rejects dangling project, heading and tag references", () => {
+  it("accepts a version-1 backup and upgrades it to the v2 model", () => {
+    const result = validateBackupFile(v1BackupFileJson())
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.backup.data.areas).toEqual([])
+    expect(result.backup.data.tasks.every((task) => task.areaId === null)).toBe(true)
+    expect(result.backup.data.projects[0]?.areaId).toBe(null)
+    expect(result.backup.data.projects[0]?.tagIds).toEqual([])
+    expect(result.backup.data.tags[0]?.color).toBeUndefined()
+  })
+
+  it("rejects dangling project, heading, tag and area references", () => {
     const raw = validBackupFileJson()
     const parsed = JSON.parse(raw)
     parsed.data.tasks[0].projectId = "proj-missing"
@@ -180,6 +266,26 @@ describe("backup validation", () => {
     parsed.data.tasks[0].headingId = null
     parsed.data.tasks[0].tagIds = ["tag-missing"]
     expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.tasks[0].tagIds = ["tag-1"]
+    parsed.data.tasks[1].areaId = "area-missing"
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.tasks[1].areaId = "area-1"
+    parsed.data.projects[0].tagIds = ["tag-missing"]
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.projects[0].tagIds = ["tag-1"]
+    parsed.data.projects[0].areaId = "area-missing"
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.projects[0].areaId = null
+    parsed.data.areas[0].tagIds = ["tag-missing"]
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.areas[0].tagIds = ["tag-1"]
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(true)
+  })
+
+  it("rejects a task that belongs to a project and an area at once", () => {
+    const parsed = JSON.parse(validBackupFileJson())
+    parsed.data.tasks[0].areaId = "area-1"
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
   })
 
   it("rejects duplicate ids and broken checklist items", () => {
@@ -187,6 +293,9 @@ describe("backup validation", () => {
     parsed.data.tasks.push(clone(parsed.data.tasks[0]))
     expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
     parsed.data.tasks.pop()
+    parsed.data.areas.push(clone(parsed.data.areas[0]))
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.areas.pop()
     parsed.data.tasks[0].checklist[0].done = "yes"
     const result = validateBackupFile(JSON.stringify(parsed))
     expect(result.ok).toBe(false)
@@ -205,6 +314,15 @@ describe("backup validation", () => {
     parsed.data.sortOrders = { inbox: ["task-1"] }
     expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(true)
   })
+
+  it("rejects non-string tag colors and non-number tag orders", () => {
+    const parsed = JSON.parse(validBackupFileJson())
+    parsed.data.tags[0].color = 12
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.tags[0].color = "#46a83c"
+    parsed.data.tags[0].order = "first"
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+  })
 })
 
 describe("import", () => {
@@ -215,11 +333,29 @@ describe("import", () => {
     const result = await importBackupFile(storage, parsed.backup)
     expect(result.verified).toBe(true)
     const snapshot = await storage.load()
-    expect(snapshot.tasks.map((task) => task.id)).toEqual(["task-1"])
+    expect(snapshot.tasks.map((task) => task.id)).toEqual(["task-1", "task-2"])
     expect(snapshot.projects.map((project) => project.id)).toEqual(["proj-1"])
     expect(snapshot.tags.map((tag) => tag.id)).toEqual(["tag-1"])
+    expect(snapshot.areas.map((area) => area.id)).toEqual(["area-1"])
+    expect(snapshot.areas[0]?.tagIds).toEqual(["tag-1"])
+    expect(snapshot.tasks[1]?.areaId).toBe("area-1")
     expect(snapshot.sortOrders).toEqual({ inbox: ["task-1"] })
     expect(snapshot.seeded).toBe(true)
+  })
+
+  it("imports a version-1 backup into the upgraded model", async () => {
+    const storage = new MemoryStorage()
+    await storage.seed(createSeedData(1))
+    const parsed = validateBackupFile(v1BackupFileJson())
+    if (!parsed.ok) throw new Error("v1 fixture must validate")
+    const result = await importBackupFile(storage, parsed.backup)
+    expect(result.verified).toBe(true)
+    const snapshot = await storage.load()
+    expect(snapshot.areas).toEqual([])
+    expect(snapshot.tasks.every((task) => task.areaId === null)).toBe(true)
+    expect(snapshot.projects[0]?.areaId).toBe(null)
+    expect(snapshot.projects[0]?.tagIds).toEqual([])
+    expect(snapshot.tasks.map((task) => task.id)).toEqual(["task-1", "task-2"])
   })
 
   it("replaces existing data after preview and rolls back on transaction failure", async () => {
@@ -230,7 +366,8 @@ describe("import", () => {
     if (!parsed.ok) throw new Error("fixture must validate")
 
     const preview = previewImport(before, parsed.backup)
-    expect(preview.incoming.tasks).toBe(1)
+    expect(preview.incoming.tasks).toBe(2)
+    expect(preview.incoming.areas).toBe(1)
     expect(preview.existing.tasks).toBe(before.tasks.length)
     expect(preview.overwriting.tasks).toBe(0)
 
@@ -239,15 +376,17 @@ describe("import", () => {
     const afterFailure = await storage.load()
     expect(afterFailure.tasks).toEqual(before.tasks)
     expect(afterFailure.projects).toEqual(before.projects)
+    expect(afterFailure.areas).toEqual(before.areas)
     expect(afterFailure.seeded).toBe(true)
 
     storage.failPutTag = null
     const result = await importBackupFile(storage, parsed.backup)
     expect(result.verified).toBe(true)
     const restored = await storage.load()
-    expect(restored.tasks.map((task) => task.id)).toEqual(["task-1"])
+    expect(restored.tasks.map((task) => task.id)).toEqual(["task-1", "task-2"])
     expect(restored.tasks[0]?.projectId).toBe("proj-1")
     expect(restored.headings).toEqual([])
+    expect(restored.areas).toEqual([sampleArea])
   })
 
   it("reports overlapping ids in the conflict preview", async () => {
@@ -263,6 +402,7 @@ describe("import", () => {
         checklist: [],
         tagIds: [],
         projectId: null,
+        areaId: null,
         headingId: null,
         plannedDate: null,
         deadlineDate: null,

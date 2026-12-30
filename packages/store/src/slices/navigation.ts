@@ -10,6 +10,8 @@ export function createNavigationActions(
   | "clearFocusProjectTitle"
   | "openMoveDialog"
   | "closeMoveDialog"
+  | "openTagManager"
+  | "closeTagManager"
   | "openHeadingDialog"
   | "closeHeadingDialog"
   | "openSearch"
@@ -44,6 +46,8 @@ export function createNavigationActions(
 
     openMoveDialog: (taskId) => ctx.set({ moveDialogTaskId: taskId }),
     closeMoveDialog: () => ctx.set({ moveDialogTaskId: null }),
+    openTagManager: () => ctx.set({ tagManagerOpen: true }),
+    closeTagManager: () => ctx.set({ tagManagerOpen: false }),
     openHeadingDialog: (state) => ctx.set({ headingDialog: state }),
     closeHeadingDialog: () => ctx.set({ headingDialog: null }),
     openSearch: () => ctx.set({ searchOpen: true }),

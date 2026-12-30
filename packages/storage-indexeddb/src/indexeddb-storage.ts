@@ -29,11 +29,12 @@ export class IndexedDbStorage implements TodoStorage {
 
   async load(): Promise<StorageSnapshot> {
     await this.ensureOpen()
-    const [tasks, projects, headings, tags, seededRow, sortRow] = await Promise.all([
+    const [tasks, projects, headings, tags, areas, seededRow, sortRow] = await Promise.all([
       this.db.tasks.toArray(),
       this.db.projects.toArray(),
       this.db.headings.toArray(),
       this.db.tags.toArray(),
+      this.db.areas.toArray(),
       this.db.meta.get(META_SEEDED),
       this.db.meta.get(META_SORT),
     ])
@@ -42,6 +43,7 @@ export class IndexedDbStorage implements TodoStorage {
       projects,
       headings,
       tags,
+      areas,
       sortOrders: isSortOrders(sortRow?.value) ? sortRow.value : {},
       seeded: seededRow?.value === true,
     }
@@ -51,9 +53,9 @@ export class IndexedDbStorage implements TodoStorage {
     await this.ensureOpen()
     return this.db.transaction(
       "rw",
-      [this.db.tasks, this.db.projects, this.db.headings, this.db.tags, this.db.meta],
+      [this.db.tasks, this.db.projects, this.db.headings, this.db.tags, this.db.areas, this.db.meta],
       async () => {
-        const { tasks, projects, headings, tags, meta } = this.db
+        const { tasks, projects, headings, tags, areas, meta } = this.db
         const tx: StorageTransaction = {
           async putTask(task) {
             await tasks.put(task)
@@ -76,6 +78,9 @@ export class IndexedDbStorage implements TodoStorage {
           async putTag(tag) {
             await tags.put(tag)
           },
+          async putArea(area) {
+            await areas.put(area)
+          },
           async deleteProject(id) {
             await projects.delete(id)
           },
@@ -84,6 +89,9 @@ export class IndexedDbStorage implements TodoStorage {
           },
           async deleteTag(id) {
             await tags.delete(id)
+          },
+          async deleteArea(id) {
+            await areas.delete(id)
           },
           async putSortOrders(sortOrders) {
             await meta.put({ key: META_SORT, value: sortOrders })
@@ -101,17 +109,19 @@ export class IndexedDbStorage implements TodoStorage {
     await this.ensureOpen()
     await this.db.transaction(
       "rw",
-      [this.db.tasks, this.db.projects, this.db.headings, this.db.tags, this.db.meta],
+      [this.db.tasks, this.db.projects, this.db.headings, this.db.tags, this.db.areas, this.db.meta],
       async () => {
         await this.db.tasks.clear()
         await this.db.projects.clear()
         await this.db.headings.clear()
         await this.db.tags.clear()
+        await this.db.areas.clear()
         await this.db.meta.clear()
         await this.db.tasks.bulkPut(sample.tasks)
         await this.db.projects.bulkPut(sample.projects)
         await this.db.headings.bulkPut(sample.headings)
         await this.db.tags.bulkPut(sample.tags)
+        await this.db.areas.bulkPut(sample.areas)
         await this.db.meta.bulkPut([
           { key: META_SEEDED, value: true },
           { key: META_SORT, value: {} },

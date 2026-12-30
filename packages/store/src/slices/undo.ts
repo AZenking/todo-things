@@ -2,6 +2,12 @@ import { clone, isTaskVisibleInView } from "@todo-things/core"
 import type { StoreContext } from "../context"
 import type { AppStoreActions } from "../types"
 
+function mergeById<T extends { id: string }>(current: T[], snapshots: T[]): T[] {
+  const restored = new Map(snapshots.map((item) => [item.id, item]))
+  const has = new Set(restored.keys())
+  return [...current.filter((item) => !has.has(item.id)), ...snapshots]
+}
+
 export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "undoLast"> {
   return {
     undoLast: async () => {
@@ -16,6 +22,9 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
         ? { ...state.sortOrders, ...entry.sortOrders }
         : state.sortOrders
       const entryTasks = entry.tasks.map(clone)
+      const entryProjects = (entry.projects ?? []).map(clone)
+      const entryAreas = (entry.areas ?? []).map(clone)
+      const entryTags = (entry.tags ?? []).map(clone)
 
       // Pending writes for these entities must settle before the undo snapshot is committed,
       // otherwise an older queued write could overwrite the restored values.
@@ -25,6 +34,9 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
       try {
         await ctx.deps.storage.transaction(async (tx) => {
           await tx.putTasks(entryTasks)
+          for (const project of entryProjects) await tx.putProject(project)
+          for (const area of entryAreas) await tx.putArea(area)
+          for (const tag of entryTags) await tx.putTag(tag)
           if (entry.sortOrders) await tx.putSortOrders(nextSortOrders)
         })
       } catch {
@@ -32,14 +44,22 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
         return
       }
       for (const task of entryTasks) ctx.coordinator.markTaskPersisted(task)
+      for (const project of entryProjects) ctx.coordinator.markProjectPersisted(project)
+      for (const area of entryAreas) ctx.coordinator.markAreaPersisted(area)
       if (entry.sortOrders) ctx.coordinator.markSortOrdersPersisted(nextSortOrders)
 
       const current = ctx.get()
       const visible = entryTasks.every((task) =>
         isTaskVisibleInView(task, current.view, current.today),
       )
+      const mergedProjects = mergeById(current.projects, entryProjects)
+      const mergedAreas = mergeById(current.areas, entryAreas)
+      const mergedTags = mergeById(current.tags, entryTags)
       ctx.set({
         tasks: nextTasks,
+        projects: mergedProjects,
+        areas: mergedAreas,
+        tags: mergedTags,
         sortOrders: nextSortOrders,
         undoStack: current.undoStack.slice(0, -1),
         ...(current.editingId && !visible ? { editingId: null, editorError: null } : {}),

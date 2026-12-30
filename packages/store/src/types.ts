@@ -1,4 +1,5 @@
 import type {
+  Area,
   ChecklistItem,
   ConfirmConfig,
   Heading,
@@ -20,6 +21,7 @@ export type PlannedChoice = "today" | "tonight" | "tomorrow" | "someday" | "anyt
 
 export interface NewTaskOptions {
   projectId?: string | null
+  areaId?: string | null
   headingId?: string | null
   evening?: boolean
 }
@@ -59,6 +61,7 @@ export interface AppStoreState {
   projects: Project[]
   headings: Heading[]
   tags: Tag[]
+  areas: Area[]
   sortOrders: SortOrders
   view: View
   editingId: string | null
@@ -69,6 +72,8 @@ export interface AppStoreState {
   theme: Theme
   undoStack: UndoEntry[]
   moveDialogTaskId: string | null
+  /** Tag manager dialog (rename/color/delete/create). */
+  tagManagerOpen: boolean
   headingDialog: HeadingDialogState | null
   confirmDialog: ConfirmConfig | null
   searchOpen: boolean
@@ -96,6 +101,8 @@ export interface AppStoreActions {
   scheduleTask: (id: string, choice: PlannedChoice, date?: string) => boolean
   setDeadline: (id: string, date: string | null) => boolean
   moveTask: (id: string, projectId: string | null) => boolean
+  /** Moves a task into an area (clears project/heading) or out to uncategorized (null). */
+  moveTaskToArea: (id: string, areaId: string | null) => boolean
   setTaskHeading: (id: string, headingId: string | null) => boolean
   toggleTaskTag: (id: string, tagId: string) => void
   createTagAndToggle: (id: string, name: string) => Promise<void>
@@ -109,13 +116,32 @@ export interface AppStoreActions {
   reorderGroup: (key: string, ids: string[]) => void
   toggleAnytimeExpanded: (key: string) => void
   undoLast: () => Promise<void>
-  createProject: () => Promise<string | null>
-  updateProject: (id: string, patch: Partial<Pick<Project, "name" | "notes">>) => void
+  updateProject: (id: string, patch: Partial<Pick<Project, "name" | "notes" | "tagIds">>) => void
   createHeading: (projectId: string, name: string) => Promise<string | null>
   clearFocusProjectTitle: () => void
   resetSampleData: () => Promise<void>
+  /** Creates an empty area, navigates to it, and resolves its id (null on write failure). */
+  createArea: () => Promise<string | null>
+  /** Creates a project, optionally inside an area. */
+  createProject: (options?: { areaId?: string | null }) => Promise<string | null>
+  updateArea: (id: string, patch: Partial<Pick<Area, "name" | "notes" | "tagIds">>) => void
+  /**
+   * Deletes an area after confirmation: its projects and direct tasks move to
+   * uncategorized in the same transaction. Undo restores everything.
+   */
+  deleteArea: (id: string) => Promise<void>
+  /** Re-homes a project into an area (or out to standalone with null). */
+  moveProject: (id: string, areaId: string | null) => boolean
+  /** Creates a tag; resolves its id (existing tags keep their id). */
+  createTag: (name: string) => Promise<string | null>
+  renameTag: (id: string, name: string) => Promise<void>
+  setTagColor: (id: string, color: string | null) => Promise<void>
+  /** Deletes a tag and strips every reference from tasks, projects and areas atomically. */
+  deleteTag: (id: string) => Promise<void>
   openMoveDialog: (taskId: string) => void
   closeMoveDialog: () => void
+  openTagManager: () => void
+  closeTagManager: () => void
   openHeadingDialog: (state: HeadingDialogState) => void
   closeHeadingDialog: () => void
   openSearch: () => void

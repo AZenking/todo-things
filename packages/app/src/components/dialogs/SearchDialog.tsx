@@ -12,7 +12,7 @@ import {
   DialogContent,
   DialogTitle,
 } from "@todo-things/ui"
-import type { Project, Task } from "@todo-things/core"
+import type { Area, Project, Tag, Task } from "@todo-things/core"
 import { taskHomeView, taskSearchPath } from "@todo-things/core"
 import { useAppStore, useAppStoreApi } from "@/store"
 
@@ -22,6 +22,7 @@ export function SearchDialog() {
   const tasks = useAppStore((state) => state.tasks)
   const projects = useAppStore((state) => state.projects)
   const headings = useAppStore((state) => state.headings)
+  const areas = useAppStore((state) => state.areas)
   const tags = useAppStore((state) => state.tags)
   const today = useAppStore((state) => state.today)
   const storeApi = useAppStoreApi()
@@ -38,7 +39,7 @@ export function SearchDialog() {
   const selectTask = (task: Task) => {
     const store = storeApi.getState()
     store.closeSearch()
-    const view = taskHomeView(task, store.projects, store.today)
+    const view = taskHomeView(task, store.projects, store.today, store.areas)
     if (!store.navigate(view)) return
     const after = storeApi.getState()
     if (!after.editingId) after.openEditor(task.id)
@@ -48,6 +49,18 @@ export function SearchDialog() {
     const store = storeApi.getState()
     store.closeSearch()
     store.navigate({ type: "project", projectId: project.id })
+  }
+
+  const selectArea = (area: Area) => {
+    const store = storeApi.getState()
+    store.closeSearch()
+    store.navigate({ type: "area", areaId: area.id })
+  }
+
+  const selectTag = (tag: Tag) => {
+    const store = storeApi.getState()
+    store.closeSearch()
+    store.navigate({ type: "tag", tagId: tag.id })
   }
 
   return (
@@ -74,7 +87,7 @@ export function SearchDialog() {
             <CommandEmpty>没有匹配的任务</CommandEmpty>
             <CommandGroup heading="任务">
               {openTasks.map((task) => {
-                const path = taskSearchPath(task, projects, headings, today)
+                const path = taskSearchPath(task, projects, headings, today, areas)
                 const taskTags = task.tagIds
                   .map((id) => tags.find((tag) => tag.id === id)?.name)
                   .filter(Boolean)
@@ -100,6 +113,46 @@ export function SearchDialog() {
                   </CommandItem>
                 )
               })}
+            </CommandGroup>
+            <CommandGroup heading="领域">
+              {areas.map((area) => {
+                const name = area.name.trim() || "新建领域"
+                return (
+                  <CommandItem
+                    key={area.id}
+                    value={`${name} ${area.notes} ${area.id}`}
+                    onSelect={() => selectArea(area)}
+                    className="min-h-11 items-start gap-2 px-2 py-2 md:min-h-10"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[14px] font-medium leading-5 text-ink">
+                        {name}
+                      </div>
+                      <div className="truncate text-[13px] font-normal leading-5 text-muted">
+                        领域
+                      </div>
+                    </div>
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+            <CommandGroup heading="标签">
+              {tags.map((tag) => (
+                <CommandItem
+                  key={tag.id}
+                  value={`${tag.name} ${tag.id}`}
+                  keywords={["标签", "tag"]}
+                  onSelect={() => selectTag(tag)}
+                  className="min-h-11 items-start gap-2 px-2 py-2 md:min-h-10"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px] font-medium leading-5 text-ink">
+                      #{tag.name}
+                    </div>
+                    <div className="truncate text-[13px] font-normal leading-5 text-muted">标签</div>
+                  </div>
+                </CommandItem>
+              ))}
             </CommandGroup>
             <CommandGroup heading="项目">
               {projects.map((project) => {

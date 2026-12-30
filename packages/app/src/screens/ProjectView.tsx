@@ -1,14 +1,21 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { EmptyState } from "@/components/EmptyState"
 import { ListOptionsMenu } from "@/components/ListOptionsMenu"
 import { NewTaskGhost } from "@/components/NewTaskGhost"
 import { TaskList } from "@/components/TaskList"
+import { EntityTagPicker } from "@/components/pickers/EntityTagPicker"
+import { TagFilterRow } from "@/components/TagFilterRow"
 import { Textarea } from "@todo-things/ui"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon, ProgressRing } from "@todo-things/ui"
 import type { View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
-import { projectProgress, sortTasks } from "@todo-things/core"
+import {
+  effectiveTagIds,
+  projectFilterTagIds,
+  projectProgress,
+  sortTasks,
+} from "@todo-things/core"
 import { useAppStore } from "@/store"
 
 export function ProjectView({ projectId }: { projectId: string }) {
@@ -24,6 +31,10 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const navigate = useAppStore((state) => state.navigate)
   const openHeadingDialog = useAppStore((state) => state.openHeadingDialog)
   const clearFocusProjectTitle = useAppStore((state) => state.clearFocusProjectTitle)
+  const areas = useAppStore((state) => state.areas)
+  const tags = useAppStore((state) => state.tags)
+  const [filterTagId, setFilterTagId] = useState<string | null>(null)
+  const [tagPickerOpen, setTagPickerOpen] = useState(false)
 
   const project = projects.find((p) => p.id === projectId)
   const titleRef = useRef<HTMLInputElement>(null)
@@ -40,6 +51,11 @@ export function ProjectView({ projectId }: { projectId: string }) {
       clearFocusProjectTitle()
     }
   }, [focusProjectTitleId, projectId, clearFocusProjectTitle])
+
+  // A filter is a per-visit view state; entering another project starts unfiltered.
+  useEffect(() => {
+    setFilterTagId(null)
+  }, [projectId])
 
   useLayoutEffect(() => {
     const element = memoRef.current
@@ -64,10 +80,20 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const projectHeadings = headings
     .filter((heading) => heading.projectId === project.id)
     .sort((a, b) => a.order - b.order)
-  const openTasks = tasks.filter(
+  const allProjectTasks = tasks.filter(
     (task) => task.status === "open" && task.projectId === project.id,
   )
+  const openTasks = filterTagId
+    ? allProjectTasks.filter((task) =>
+        effectiveTagIds(task, projects, areas).includes(filterTagId),
+      )
+    : allProjectTasks
   const progress = projectProgress(tasks, project.id)
+  const filterTags = filterTagId
+    ? tags.filter((tag) => tag.id === filterTagId)
+    : tags.filter((tag) =>
+        projectFilterTagIds(project.id, tasks, projects, areas, tags).includes(tag.id),
+      )
 
   const ungroupedBase = sortTasks(
     openTasks.filter((task) => !task.headingId),
@@ -115,8 +141,20 @@ export function ProjectView({ projectId }: { projectId: string }) {
           }}
           className="field-sizing-content min-h-11 min-w-[4.2em] max-w-[calc(100%-64px)] border-0 bg-transparent py-1 text-[28px] font-bold leading-9 text-ink outline-none placeholder:text-hint md:min-h-0 md:py-0 md:text-[22px] md:leading-[30px]"
         />
-        <ListOptionsMenu onNewHeading={() => openHeadingDialog({ projectId: project.id })} />
+        <ListOptionsMenu
+          onNewHeading={() => openHeadingDialog({ projectId: project.id })}
+          onManageTags={() => setTagPickerOpen(true)}
+        />
+        <EntityTagPicker
+          kind="project"
+          entity={project}
+          open={tagPickerOpen}
+          onOpenChange={setTagPickerOpen}
+          trigger={<span aria-hidden="true" className="hidden" />}
+        />
       </header>
+
+      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
 
       <Textarea
         ref={memoRef}
@@ -129,7 +167,12 @@ export function ProjectView({ projectId }: { projectId: string }) {
       />
 
       {ungrouped.length > 0 && (
-        <TaskList tasks={ungrouped} view={view} groupKey={`project:${project.id}`} />
+        <TaskList
+          tasks={ungrouped}
+          view={view}
+          groupKey={`project:${project.id}`}
+          dragDisabled={filterTagId !== null}
+        />
       )}
 
       {headingGroups.map((group, index) => (
@@ -145,6 +188,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
               tasks={group.tasks}
               view={view}
               groupKey={`heading:${group.heading.id}`}
+              dragDisabled={filterTagId !== null}
             />
           ) : (
             <NewTaskGhost

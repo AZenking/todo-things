@@ -1,4 +1,4 @@
-import type { Heading, Project, SeedData, SortOrders, Tag, Task } from "@todo-things/core"
+import type { Area, Heading, Project, SeedData, SortOrders, Tag, Task } from "@todo-things/core"
 
 /** Metadata keys kept stable from the original V3 database. */
 export const META_SEEDED = "seeded"
@@ -9,6 +9,7 @@ export interface StorageSnapshot {
   projects: Project[]
   headings: Heading[]
   tags: Tag[]
+  areas: Area[]
   sortOrders: SortOrders
   seeded: boolean
 }
@@ -26,9 +27,11 @@ export interface StorageTransaction {
   putProject(project: Project): Promise<void>
   putHeading(heading: Heading): Promise<void>
   putTag(tag: Tag): Promise<void>
+  putArea(area: Area): Promise<void>
   deleteProject(id: string): Promise<void>
   deleteHeading(id: string): Promise<void>
   deleteTag(id: string): Promise<void>
+  deleteArea(id: string): Promise<void>
   putSortOrders(sortOrders: SortOrders): Promise<void>
   setSeeded(seeded: boolean): Promise<void>
 }

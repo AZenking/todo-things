@@ -2,6 +2,7 @@ import { createStore } from "zustand"
 import { createSeedData, newId as createNewId, todayKey } from "@todo-things/core"
 import type { StoreContext, ResolvedDeps } from "./context"
 import { SaveCoordinator } from "./save-coordinator"
+import { createAreaActions } from "./slices/areas"
 import { createBackupActions } from "./slices/backup"
 import { createEditingActions } from "./slices/editing"
 import { createInitializationActions } from "./slices/initialization"
@@ -9,6 +10,7 @@ import { createLifecycleActions } from "./slices/lifecycle"
 import { createNavigationActions } from "./slices/navigation"
 import { createPreferencesActions } from "./slices/preferences"
 import { createProjectActions } from "./slices/projects"
+import { createTagActions } from "./slices/tags"
 import { createTaskActions } from "./slices/tasks"
 import { createUndoActions } from "./slices/undo"
 import type { AppNotice, AppStore, AppStoreApi, StoreDeps } from "./types"
@@ -65,6 +67,19 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
     })
   }
 
+  const retryArea = (areaId: string) => {
+    void ctx.coordinator.saveAreaNow(areaId).then((ok) => {
+      if (ok) {
+        notify({
+          type: "success",
+          id: `area-save-error-${areaId}`,
+          message: "已保存",
+          duration: 2000,
+        })
+      }
+    })
+  }
+
   ctx.coordinator = new SaveCoordinator({
     storage: resolved.storage,
     schedule: (fn, ms) => resolved.platform.scheduleTimeout(fn, ms),
@@ -72,6 +87,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
     delayMs: resolved.saveDelayMs,
     getTask: (id) => ctx.get().tasks.find((task) => task.id === id),
     getProject: (id) => ctx.get().projects.find((project) => project.id === id),
+    getArea: (id) => ctx.get().areas.find((area) => area.id === id),
     onTaskError: (taskId) => {
       notify({
         type: "error",
@@ -92,6 +108,16 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
         action: { label: "重试", run: () => retryProject(projectId) },
       })
     },
+    onAreaError: (areaId) => {
+      notify({
+        type: "error",
+        id: `area-save-error-${areaId}`,
+        message: "保存失败，当前内容仍显示在页面中",
+        description: "请检查浏览器存储权限后重试。",
+        duration: null,
+        action: { label: "重试", run: () => retryArea(areaId) },
+      })
+    },
   })
 
   const initialTheme = resolved.platform.getTheme()
@@ -110,6 +136,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       projects: [],
       headings: [],
       tags: [],
+      areas: [],
       sortOrders: {},
       view: { type: "today" },
       editingId: null,
@@ -120,6 +147,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       theme: initialTheme,
       undoStack: [],
       moveDialogTaskId: null,
+      tagManagerOpen: false,
       headingDialog: null,
       confirmDialog: null,
       searchOpen: false,
@@ -133,6 +161,8 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       ...createEditingActions(ctx),
       ...createTaskActions(ctx),
       ...createProjectActions(ctx),
+      ...createAreaActions(ctx),
+      ...createTagActions(ctx),
       ...createUndoActions(ctx),
     }
   })

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from "react"
-import { Check, Plus } from "lucide-react"
+import { Check, Plus, Settings2 } from "lucide-react"
 import {
   Command,
   CommandEmpty,
@@ -7,7 +7,9 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
 } from "@todo-things/ui"
+import { TagDot } from "@todo-things/ui"
 import { ResponsiveOverlay } from "@/components/pickers/ResponsiveOverlay"
 import type { Task } from "@todo-things/core"
 import { useAppStore } from "@/store"
@@ -27,6 +29,7 @@ export function TagPicker({
   const tags = useAppStore((state) => state.tags)
   const toggleTaskTag = useAppStore((state) => state.toggleTaskTag)
   const createTagAndToggle = useAppStore((state) => state.createTagAndToggle)
+  const openTagManager = useAppStore((state) => state.openTagManager)
 
   useEffect(() => {
     if (!open) setQuery("")
@@ -62,7 +65,8 @@ export function TagPicker({
                   onSelect={() => toggleTaskTag(task.id, tag.id)}
                   className="min-h-11 md:min-h-8"
                 >
-                  <span className="truncate">#{tag.name}</span>
+                  <TagDot color={tag.color} />
+                  <span className="truncate">{tag.name}</span>
                   {selected && <Check className="ml-auto size-4 text-accent" strokeWidth={2.2} />}
                 </CommandItem>
               )
@@ -82,6 +86,21 @@ export function TagPicker({
                 </span>
               </CommandItem>
             )}
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup>
+            <CommandItem
+              value="管理标签"
+              onSelect={() => {
+                onOpenChange(false)
+                openTagManager()
+              }}
+              className="min-h-11 text-muted md:min-h-8"
+              data-testid="manage-tags-entry"
+            >
+              <Settings2 className="size-4" strokeWidth={1.8} />
+              <span>管理标签…</span>
+            </CommandItem>
           </CommandGroup>
         </CommandList>
       </Command>

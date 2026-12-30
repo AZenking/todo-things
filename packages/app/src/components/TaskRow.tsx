@@ -7,7 +7,7 @@ import {
   ListChecks,
   RotateCcw,
 } from "lucide-react"
-import { Checkbox } from "@todo-things/ui"
+import { Checkbox, TagDot } from "@todo-things/ui"
 import { TaskMoreMenu } from "@/components/TaskMoreMenu"
 import { deadlineInfo } from "@todo-things/core"
 import type { Tag, Task, View } from "@todo-things/core"
@@ -57,8 +57,9 @@ export function TaskRow({
       {taskTags.map((tag) => (
         <span
           key={tag.id}
-          className="inline-flex items-center rounded-[5px] bg-hover px-[7px] py-px text-[13px] font-normal leading-[18px] text-muted"
+          className="inline-flex items-center gap-1.5 rounded-[5px] bg-hover px-[7px] py-px text-[13px] font-normal leading-[18px] text-muted"
         >
+          <TagDot color={tag.color} />
           {tag.name}
         </span>
       ))}

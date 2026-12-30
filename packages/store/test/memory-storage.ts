@@ -1,4 +1,4 @@
-import { clone, type Heading, type Project, type SeedData, type SortOrders, type Tag, type Task } from "@todo-things/core"
+import { clone, type Area, type Heading, type Project, type SeedData, type SortOrders, type Tag, type Task } from "@todo-things/core"
 import type { StorageSnapshot, StorageTransaction, TodoStorage } from "@todo-things/storage"
 import type { Theme } from "@todo-things/core"
 import type { PlatformCapabilities } from "@todo-things/platform"
@@ -9,6 +9,7 @@ export class MemoryStorage implements TodoStorage {
   projects = new Map<string, Project>()
   headings = new Map<string, Heading>()
   tags = new Map<string, Tag>()
+  areas = new Map<string, Area>()
   sortOrders: SortOrders = {}
   seeded = false
 
@@ -19,6 +20,7 @@ export class MemoryStorage implements TodoStorage {
   failProject: Error | null = null
   failHeading: Error | null = null
   failTag: Error | null = null
+  failArea: Error | null = null
   failPutTag: Error | null = null
   failPutSortOrders: Error | null = null
   putGate: Promise<void> | null = null
@@ -33,6 +35,7 @@ export class MemoryStorage implements TodoStorage {
       projects: [...this.projects.values()].map(clone),
       headings: [...this.headings.values()].map(clone),
       tags: [...this.tags.values()].map(clone),
+      areas: [...this.areas.values()].map(clone),
       sortOrders: clone(this.sortOrders),
       seeded: this.seeded,
     }
@@ -44,6 +47,7 @@ export class MemoryStorage implements TodoStorage {
       projects: clone(this.projects),
       headings: clone(this.headings),
       tags: clone(this.tags),
+      areas: clone(this.areas),
       sortOrders: clone(this.sortOrders),
       seeded: this.seeded,
     }
@@ -78,6 +82,10 @@ export class MemoryStorage implements TodoStorage {
         if (this.failTag || this.failPutTag) throw this.failTag ?? this.failPutTag
         this.tags.set(tag.id, clone(tag))
       },
+      putArea: async (area) => {
+        if (this.failArea) throw this.failArea
+        this.areas.set(area.id, clone(area))
+      },
       deleteProject: async (id) => {
         this.projects.delete(id)
       },
@@ -86,6 +94,9 @@ export class MemoryStorage implements TodoStorage {
       },
       deleteTag: async (id) => {
         this.tags.delete(id)
+      },
+      deleteArea: async (id) => {
+        this.areas.delete(id)
       },
       putSortOrders: async (sortOrders) => {
         if (this.failPutSortOrders) throw this.failPutSortOrders
@@ -102,6 +113,7 @@ export class MemoryStorage implements TodoStorage {
       this.projects = snapshot.projects
       this.headings = snapshot.headings
       this.tags = snapshot.tags
+      this.areas = snapshot.areas
       this.sortOrders = snapshot.sortOrders
       this.seeded = snapshot.seeded
       throw error
@@ -115,6 +127,7 @@ export class MemoryStorage implements TodoStorage {
     this.projects = new Map(sample.projects.map((project) => [project.id, clone(project)]))
     this.headings = new Map(sample.headings.map((heading) => [heading.id, clone(heading)]))
     this.tags = new Map(sample.tags.map((tag) => [tag.id, clone(tag)]))
+    this.areas = new Map(sample.areas.map((area) => [area.id, clone(area)]))
     this.sortOrders = {}
     this.seeded = true
   }

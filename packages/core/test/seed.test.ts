@@ -6,8 +6,16 @@ describe("seed data", () => {
     const fixed = new Date(2024, 2, 10, 9, 0, 0).getTime()
     const seed = createSeedData(fixed)
     expect(seed.projects.map((p) => p.id)).toEqual(["proj-travel", "proj-work", "proj-empty"])
+    expect(seed.projects.find((p) => p.id === "proj-work")?.areaId).toBe("area-work")
+    expect(seed.areas.map((a) => a.id)).toEqual(["area-work"])
+    expect(seed.areas[0]?.tagIds).toEqual(["tag-work"])
     expect(seed.headings.map((h) => h.projectId)).toEqual(["proj-travel", "proj-travel"])
     expect(seed.tags.map((t) => t.name)).toEqual(["工作", "专注", "出行", "阅读"])
+    expect(seed.tags.every((t) => typeof t.color === "string" && typeof t.order === "number")).toBe(
+      true,
+    )
+    // Seed must not place a task in two containers at once.
+    expect(seed.tasks.every((t) => !(t.projectId && t.areaId))).toBe(true)
     expect(seed.tasks.some((t) => t.checklist.length > 0)).toBe(true)
     expect(seed.tasks.some((t) => t.status === "completed")).toBe(true)
     expect(seed.tasks.some((t) => t.someday)).toBe(true)

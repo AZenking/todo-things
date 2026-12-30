@@ -31,6 +31,7 @@ export function createTaskActions(
   | "scheduleTask"
   | "setDeadline"
   | "moveTask"
+  | "moveTaskToArea"
   | "setTaskHeading"
   | "toggleTaskTag"
   | "createTagAndToggle"
@@ -206,10 +207,23 @@ export function createTaskActions(
     moveTask: (id, projectId) => {
       const project = projectId ? ctx.get().projects.find((item) => item.id === projectId) : null
       const label = projectId ? `已移动到${project?.name.trim() || "新建项目"}` : "已移出项目"
+      // A task lives in exactly one container: entering a project clears the area link.
       return applyTaskUpdate(
         ctx,
         id,
-        { projectId, headingId: null, organized: true },
+        { projectId, areaId: null, headingId: null, organized: true },
+        { undoLabel: label, requireTitle: true },
+      )
+    },
+
+    moveTaskToArea: (id, areaId) => {
+      const area = areaId ? ctx.get().areas.find((item) => item.id === areaId) : null
+      const label = areaId ? `已移动到${area?.name.trim() || "领域"}` : "已移出领域"
+      // Entering an area clears project/heading; both null means uncategorized.
+      return applyTaskUpdate(
+        ctx,
+        id,
+        { areaId, projectId: null, headingId: null, organized: areaId !== null },
         { undoLabel: label, requireTitle: true },
       )
     },

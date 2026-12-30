@@ -1,15 +1,18 @@
-import { clone, type Heading, type Project, type SortOrders, type Tag, type Task } from "@todo-things/core"
+import { clone, type Area, type Heading, type Project, type SortOrders, type Tag, type Task } from "@todo-things/core"
 import type { StorageSnapshot, TodoStorage } from "./types"
 
 /** Bumped when the on-disk backup layout changes; importers reject unknown versions. */
-export const BACKUP_FORMAT_VERSION = 1
+export const BACKUP_FORMAT_VERSION = 2
 export const BACKUP_FORMAT_ID = "todo-things-backup"
+/** Version 1 predates areas and container tags; it is upgraded on import. */
+const MIN_IMPORT_VERSION = 1
 
 export interface BackupData {
   tasks: Task[]
   projects: Project[]
   headings: Heading[]
   tags: Tag[]
+  areas: Area[]
   sortOrders: SortOrders
   seeded: boolean
 }
@@ -27,6 +30,7 @@ export interface BackupCounts {
   projects: number
   headings: number
   tags: number
+  areas: number
 }
 
 export interface ImportPreview {
@@ -46,6 +50,7 @@ export function exportBackup(snapshot: StorageSnapshot, exportedAt?: string): Ba
       projects: clone(snapshot.projects),
       headings: clone(snapshot.headings),
       tags: clone(snapshot.tags),
+      areas: clone(snapshot.areas),
       sortOrders: clone(snapshot.sortOrders),
       seeded: snapshot.seeded,
     },
@@ -67,12 +72,14 @@ function counts(snapshot: {
   projects: unknown[]
   headings: unknown[]
   tags: unknown[]
+  areas: unknown[]
 }): BackupCounts {
   return {
     tasks: snapshot.tasks.length,
     projects: snapshot.projects.length,
     headings: snapshot.headings.length,
     tags: snapshot.tags.length,
+    areas: snapshot.areas.length,
   }
 }
 
@@ -123,7 +130,8 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
   if (parsed.format !== BACKUP_FORMAT_ID) {
     return { ok: false, error: "不是 Todo Things 备份文件" }
   }
-  if (parsed.version !== BACKUP_FORMAT_VERSION) {
+  const version = parsed.version
+  if (typeof version !== "number" || version < MIN_IMPORT_VERSION || version > BACKUP_FORMAT_VERSION) {
     return { ok: false, error: `不支持的备份版本 ${String(parsed.version)}` }
   }
   if (typeof parsed.exportedAt !== "string") errors.push("缺少导出时间")
@@ -133,6 +141,25 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
   if (!Array.isArray(data.tasks) || !Array.isArray(data.projects) || !Array.isArray(data.headings) || !Array.isArray(data.tags)) {
     return { ok: false, error: "备份数据缺少任务/项目/分组/标签列表" }
   }
+
+  // Upgrade older layouts in place: v1 predates areas and container tags. The parsed
+  // JSON is detached from the caller, so filling defaults here is safe.
+  if (version < 2) {
+    data.areas = []
+    for (const project of data.projects) {
+      if (isPlainObject(project)) {
+        if (project.areaId === undefined) project.areaId = null
+        if (project.tagIds === undefined) project.tagIds = []
+      }
+    }
+    for (const task of data.tasks) {
+      if (isPlainObject(task) && task.areaId === undefined) task.areaId = null
+    }
+  }
+  if (!Array.isArray(data.areas)) {
+    errors.push("备份数据缺少领域列表")
+    data.areas = []
+  }
   if (typeof data.seeded !== "boolean") errors.push("缺少 seeded 元数据")
   if (!isPlainObject(data.sortOrders)) errors.push("缺少视图排序元数据")
 
@@ -140,6 +167,7 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
   const projectIds = new Set<string>()
   const headingIds = new Set<string>()
   const tagIds = new Set<string>()
+  const areaIds = new Set<string>()
   const checklistIds = new Set<string>()
 
   for (const [index, rawProject] of (data.projects ?? []).entries()) {
@@ -151,6 +179,12 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
     if (projectIds.has(rawProject.id as string)) errors.push(`项目 ID 重复：${String(rawProject.id)}`)
     projectIds.add(rawProject.id as string)
     if (typeof rawProject.name !== "string") errors.push(`项目 ${String(rawProject.id)} 名称缺失`)
+    if (rawProject.areaId !== null && typeof rawProject.areaId !== "string") {
+      errors.push(`项目 ${String(rawProject.id)} 所属领域非法`)
+    }
+    if (!Array.isArray(rawProject.tagIds)) {
+      errors.push(`项目 ${String(rawProject.id)} 标签列表非法`)
+    }
     if (typeof rawProject.order !== "number" || typeof rawProject.createdAt !== "number") {
       errors.push(`项目 ${String(rawProject.id)} 排序或创建时间非法`)
     }
@@ -181,6 +215,51 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
     tagIds.add(rawTag.id as string)
     if (typeof rawTag.name !== "string" || rawTag.name.length === 0) {
       errors.push(`标签 ${String(rawTag.id)} 名称缺失`)
+    }
+    if (rawTag.color !== undefined && typeof rawTag.color !== "string") {
+      errors.push(`标签 ${String(rawTag.id)} 颜色非法`)
+    }
+    if (rawTag.order !== undefined && typeof rawTag.order !== "number") {
+      errors.push(`标签 ${String(rawTag.id)} 排序非法`)
+    }
+  }
+
+  const rawAreas: unknown[] = Array.isArray(data.areas) ? data.areas : []
+  for (const [index, rawArea] of rawAreas.entries()) {
+    if (!isPlainObject(rawArea)) {
+      errors.push(`领域 #${index} 结构不正确`)
+      continue
+    }
+    if (!validateId(rawArea.id, `领域 #${index}`, errors)) continue
+    if (areaIds.has(rawArea.id as string)) errors.push(`领域 ID 重复：${String(rawArea.id)}`)
+    areaIds.add(rawArea.id as string)
+    if (typeof rawArea.name !== "string") errors.push(`领域 ${String(rawArea.id)} 名称缺失`)
+    if (typeof rawArea.notes !== "string") errors.push(`领域 ${String(rawArea.id)} 备注缺失`)
+    if (!Array.isArray(rawArea.tagIds)) {
+      errors.push(`领域 ${String(rawArea.id)} 标签列表非法`)
+    } else {
+      for (const tagId of rawArea.tagIds) {
+        if (typeof tagId !== "string" || !tagIds.has(tagId)) {
+          errors.push(`领域 ${String(rawArea.id)} 引用了不存在的标签`)
+        }
+      }
+    }
+    if (typeof rawArea.order !== "number" || typeof rawArea.createdAt !== "number") {
+      errors.push(`领域 ${String(rawArea.id)} 排序或创建时间非法`)
+    }
+  }
+
+  // Cross-references that need the full id sets (projects may appear before their area).
+  for (const rawProject of data.projects) {
+    if (!isPlainObject(rawProject)) continue
+    if (!Array.isArray(rawProject.tagIds)) continue
+    for (const tagId of rawProject.tagIds) {
+      if (typeof tagId !== "string" || !tagIds.has(tagId)) {
+        errors.push(`项目 ${String(rawProject.id)} 引用了不存在的标签`)
+      }
+    }
+    if (typeof rawProject.areaId === "string" && !areaIds.has(rawProject.areaId)) {
+      errors.push(`项目 ${String(rawProject.id)} 引用了不存在的领域`)
     }
   }
 
@@ -213,11 +292,26 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
     }
     if (typeof rawTask.order !== "number") errors.push(`任务 ${id} 排序非法`)
 
-    if (rawTask.projectId !== null) {
+    if (rawTask.projectId !== null && rawTask.projectId !== undefined) {
       if (!validateId(rawTask.projectId, `任务 ${id} 所属项目`, errors)) continue
       if (!projectIds.has(rawTask.projectId as string)) {
         errors.push(`任务 ${id} 引用了不存在的项目`)
       }
+    } else {
+      // Normalize a v1 field omitted entirely.
+      rawTask.projectId = rawTask.projectId ?? null
+    }
+    if (rawTask.areaId !== null && rawTask.areaId !== undefined) {
+      if (typeof rawTask.areaId !== "string") {
+        errors.push(`任务 ${id} 所属领域非法`)
+      } else if (!areaIds.has(rawTask.areaId)) {
+        errors.push(`任务 ${id} 引用了不存在的领域`)
+      }
+    } else {
+      rawTask.areaId = rawTask.areaId ?? null
+    }
+    if (rawTask.projectId && rawTask.areaId) {
+      errors.push(`任务 ${id} 不能同时属于项目和领域`)
     }
     if (rawTask.headingId !== null) {
       if (!validateId(rawTask.headingId, `任务 ${id} 所属分组`, errors)) continue
@@ -274,6 +368,7 @@ export function previewImport(current: StorageSnapshot, backup: BackupFile): Imp
   const currentProjectIds = new Set(current.projects.map((project) => project.id))
   const currentHeadingIds = new Set(current.headings.map((heading) => heading.id))
   const currentTagIds = new Set(current.tags.map((tag) => tag.id))
+  const currentAreaIds = new Set(current.areas.map((area) => area.id))
   const overwriting = (items: Array<{ id: string }>, existingIds: Set<string>) =>
     items.reduce((total, item) => (existingIds.has(item.id) ? total + 1 : total), 0)
   return {
@@ -284,6 +379,7 @@ export function previewImport(current: StorageSnapshot, backup: BackupFile): Imp
       projects: overwriting(backup.data.projects, currentProjectIds),
       headings: overwriting(backup.data.headings, currentHeadingIds),
       tags: overwriting(backup.data.tags, currentTagIds),
+      areas: overwriting(backup.data.areas, currentAreaIds),
     },
   }
 }
@@ -312,10 +408,14 @@ export async function importBackupFile(storage: TodoStorage, backup: BackupFile)
     if (current.tags.length > 0) {
       for (const tag of current.tags) await tx.deleteTag(tag.id)
     }
+    if (current.areas.length > 0) {
+      for (const area of current.areas) await tx.deleteArea(area.id)
+    }
     if (backup.data.tasks.length > 0) await tx.putTasks(backup.data.tasks)
     for (const project of backup.data.projects) await tx.putProject(project)
     for (const heading of backup.data.headings) await tx.putHeading(heading)
     for (const tag of backup.data.tags) await tx.putTag(tag)
+    for (const area of backup.data.areas) await tx.putArea(area)
     await tx.putSortOrders(backup.data.sortOrders)
     await tx.setSeeded(backup.data.seeded)
   })
@@ -327,6 +427,7 @@ export async function importBackupFile(storage: TodoStorage, backup: BackupFile)
       reloaded.projects.length === backup.data.projects.length &&
       reloaded.headings.length === backup.data.headings.length &&
       reloaded.tags.length === backup.data.tags.length &&
+      reloaded.areas.length === backup.data.areas.length &&
       reloaded.seeded === backup.data.seeded &&
       JSON.stringify(reloaded.sortOrders) === JSON.stringify(backup.data.sortOrders),
   }

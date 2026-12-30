@@ -9,6 +9,7 @@ export type NavIconName =
   | "someday"
   | "logbook"
   | "trash"
+  | "area"
 
 export function NavIcon({
   name,
@@ -59,6 +60,18 @@ export function NavIcon({
             fill="#33a79f"
             d="M0 8l12-7 12 7-12 6zM0 11l12 6 12-6v3l-12 6-12-6zM0 16l12 6 12-6v2l-12 6-12-6z"
           />
+        </svg>
+      )
+    case "area":
+      // Four rounded tiles like the Things 3 area glyph.
+      return (
+        <svg {...svgProps}>
+          <g fill="#7a899c">
+            <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2.2" />
+            <rect x="13" y="2.5" width="8.5" height="8.5" rx="2.2" />
+            <rect x="2.5" y="13" width="8.5" height="8.5" rx="2.2" />
+            <rect x="13" y="13" width="8.5" height="8.5" rx="2.2" />
+          </g>
         </svg>
       )
     case "someday":
