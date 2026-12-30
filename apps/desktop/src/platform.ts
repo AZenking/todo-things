@@ -29,6 +29,12 @@ export function createDesktopPlatform(): PlatformCapabilities {
       permission: () => "prompt",
       requestPermission: async () => (await requestPermission()) === "granted" ? "granted" : "denied",
     }),
+    getQuickEntryShortcut() {
+      return invoke<string>("get_quick_entry_shortcut")
+    },
+    async setQuickEntryShortcut(shortcut) {
+      return await invoke<string>("set_global_shortcut", { shortcut })
+    },
     async saveTextFile(filename, content, _mimeType = "application/json") {
       return await invoke<boolean>("save_text_file_dialog", { filename, contents: content })
     },

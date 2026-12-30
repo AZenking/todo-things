@@ -1,5 +1,26 @@
 import { clone } from "./utils"
-import type { Project, Task } from "./types"
+import type { ChecklistItem, Project, Task, TaskStatus } from "./types"
+
+const TASK_STATUSES: TaskStatus[] = ["open", "completed", "canceled", "deleted"]
+
+/**
+ * Structural validation for a task row coming from outside the store (Quick Entry
+ * window, backup preview rows). Checks the fields the UI reads directly; deep rules
+ * (dates, repeat rules) stay with the storage validators. Returns false — never
+ * throws — so callers can drop bad rows safely.
+ */
+export function isValidTaskRow(task: unknown): task is Task {
+  if (typeof task !== "object" || task === null) return false
+  const candidate = task as Partial<Task>
+  if (typeof candidate.id !== "string" || candidate.id.length === 0) return false
+  if (typeof candidate.title !== "string") return false
+  if (typeof candidate.notes !== "string") return false
+  if (!Array.isArray(candidate.checklist)) return false
+  if (!candidate.checklist.every((item: ChecklistItem) => typeof item?.id === "string" && typeof item?.text === "string" && typeof item?.done === "boolean")) return false
+  if (!Array.isArray(candidate.tagIds) || !candidate.tagIds.every((id) => typeof id === "string")) return false
+  if (candidate.status !== undefined && !TASK_STATUSES.includes(candidate.status)) return false
+  return true
+}
 
 /**
  * Task duplication (PRD R04「复制创建新身份」): the copy is a brand-new identity with
@@ -87,6 +108,59 @@ export function planTaskToProject(
     order: task.order,
   }) satisfies Task)
   return { project, tasks }
+}
+
+export interface ExternalTaskInput {
+  title: string
+  notes: string
+  plannedDate: string | null
+  evening: boolean
+}
+
+export interface ExternalTaskIds {
+  id: string
+  now: () => number
+  order: number
+}
+
+/**
+ * The Inbox task created by external entry points (desktop Quick Entry window,
+ * `todo-things://add` deep link). Open, unorganized unless explicitly planned, no
+ * tags/checklist/repeat/reminder — the plain Inbox row the seeding rules create.
+ */
+export function createExternalTask(input: ExternalTaskInput, ids: ExternalTaskIds): Task | null {
+  const title = input.title.trim()
+  if (title.length === 0) return null
+  const now = ids.now()
+  const task: Task = {
+    id: ids.id,
+    title,
+    notes: input.notes.trim(),
+    checklist: [],
+    tagIds: [],
+    projectId: null,
+    areaId: null,
+    headingId: null,
+    repeatRule: null,
+    repeatOriginId: null,
+    spawnedFromId: null,
+    reminder: null,
+    plannedDate: input.plannedDate,
+    deadlineDate: null,
+    evening: input.evening,
+    someday: false,
+    // An explicit 今天/今晚 plan is organized; bare quick notes stay in the Inbox.
+    organized: input.plannedDate !== null,
+    status: "open",
+    createdAt: now,
+    updatedAt: now,
+    completedAt: null,
+    canceledAt: null,
+    deletedAt: null,
+    previousStatus: null,
+    order: ids.order,
+  }
+  return isValidTaskRow(task) ? task : null
 }
 
 /**

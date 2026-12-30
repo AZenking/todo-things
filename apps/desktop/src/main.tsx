@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core"
 import { createRoot } from "react-dom/client"
 import { AppProviders, AppShell, useAppStore } from "@todo-things/app"
+import type { View } from "@todo-things/core"
 import { importBackupFile, type TodoStorage } from "@todo-things/storage"
 import { createIndexedDbStorage } from "@todo-things/storage-indexeddb"
 import { createAppStore, type AppStoreApi } from "@todo-things/store"
@@ -13,6 +14,7 @@ import {
   writeStoragePref,
   type MigrationPrompt,
 } from "./legacy-migration"
+import { parseDeepLink, type DeepLinkShowView } from "./deep-link"
 import { createDesktopPlatform } from "./platform"
 import { createDesktopSqliteStorage } from "./sqlite-driver"
 import "./index.css"
@@ -33,7 +35,7 @@ function wireExitDrain(store: AppStoreApi): void {
 
   const drainAndExit = (): void => {
     if (closing) return
-    void invoke("debug_note", { message: "drainAndExit start" })
+    void invoke("debug_log", { message: "drainAndExit start" })
     closing = true
     store
       .getState()
@@ -77,6 +79,128 @@ function wireExitDrain(store: AppStoreApi): void {
 /** Finish a drain-initiated quit: releases the ExitRequested hold in Rust. */
 function requestAppExit(): void {
   void invoke("request_exit")
+}
+
+const MENU_VIEWS: Record<DeepLinkShowView, View> = {
+  inbox: { type: "inbox" },
+  today: { type: "today" },
+  upcoming: { type: "upcoming" },
+  anytime: { type: "anytime" },
+  someday: { type: "someday" },
+  logbook: { type: "logbook" },
+}
+
+/**
+ * Dispatches the polled native command queue (menu actions, the global Quick Entry
+ * shortcut, deep links, Quick Entry saves). One dispatch per tick; commands arrive as
+ * `{ kind, payload }` JSON from Rust.
+ */
+function dispatchAppCommand(store: AppStoreApi, notify: typeof showNotice, kind: string, payload: unknown): void {
+  const state = store.getState()
+  switch (kind) {
+    case "quick-entry":
+      void invoke("toggle_quick_entry").catch(() => {})
+      break
+    case "show-url-help":
+      state.openSettings()
+      notify({
+        type: "info",
+        message: "URL scheme：todo-things://add?title=… 或 todo-things://show?view=today",
+        description: "详见设置面板的说明。",
+      })
+      break
+    case "new-task":
+      state.newTask()
+      break
+    case "new-project":
+      void state.createProject()
+      break
+    case "new-area":
+      void state.createArea()
+      break
+    case "search":
+      state.openSearch()
+      break
+    case "settings":
+      state.openSettings()
+      break
+    case "import-backup":
+      void state.importBackup()
+      break
+    case "export-backup":
+      void state.exportBackup()
+      break
+    case "navigate": {
+      const view = payload as DeepLinkShowView
+      if (view in MENU_VIEWS) state.navigate(MENU_VIEWS[view as DeepLinkShowView])
+      break
+    }
+    case "deep-link": {
+      if (typeof payload !== "string") return
+      const action = parseDeepLink(payload)
+      if (action.kind === "add") {
+        if (state.newTask({ title: action.title })) {
+          const draft = store.getState().draft
+          if (draft && action.notes.length > 0) {
+            store.getState().updateTask(draft.id, { notes: action.notes }, { immediate: true })
+          }
+        } else {
+          notify({ type: "error", message: "深链创建任务失败（当前视图不支持新建）" })
+        }
+        break
+      }
+      if (action.kind === "show") {
+        if (!state.navigate(MENU_VIEWS[action.view])) {
+          notify({ type: "error", message: `深链切换视图失败：${action.view}` })
+        }
+        break
+      }
+      notify({ type: "error", message: `链接无效：${action.reason}`, duration: 6000 })
+      break
+    }
+    case "import-external-task": {
+      // Quick Entry saved through the shared SQLite bridge: merge the row.
+      if (payload && typeof payload === "object") state.importExternalTasks([payload as never])
+      break
+    }
+    default:
+      break
+  }
+}
+
+/** Polls the native command queue; same rationale as the exit-flag poll. */
+function wireAppCommands(store: AppStoreApi): void {
+  let firstTick = true
+  // Commands that arrive before `initialize` finished (e.g. the cold-start deep link)
+  // are buffered: applying them against the un-seeded state would be wiped by the
+  // initial snapshot.
+  let pending: { kind: string; payload: unknown }[] = []
+  window.setInterval(() => {
+    void invoke<Array<{ kind: string; payload: unknown }>>("poll_app_commands")
+      .then((commands) => {
+        if (pending.length > 0) commands = [...pending, ...commands]
+        pending = []
+        if (firstTick) {
+          firstTick = false
+          void invoke("debug_log", { message: "app-command poll alive" }).catch(() => {})
+        }
+        if (!store.getState().ready && commands.length > 0) {
+          pending = commands
+          return
+        }
+        for (const command of commands) {
+          void invoke("debug_log", { message: `command ${command.kind}` }).catch(() => {})
+          try {
+            dispatchAppCommand(store, showNotice, command.kind, command.payload)
+          } catch (cause) {
+            void invoke("debug_log", { message: `dispatch failed: ${String(cause)}` }).catch(() => {})
+          }
+        }
+      })
+      .catch((cause) => {
+        void invoke("debug_log", { message: `poll_app_commands failed: ${String(cause)}` }).catch(() => {})
+      })
+  }, 400)
 }
 
 /**
@@ -166,6 +290,7 @@ async function bootstrap(): Promise<void> {
   })
 
   wireExitDrain(store)
+  wireAppCommands(store)
 
   createRoot(root).render(
     <AppProviders store={store} platform={platform}>

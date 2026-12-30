@@ -1,7 +1,9 @@
 import {
   addDaysKey,
   clone,
+  createExternalTask,
   dateText,
+  isValidTaskRow,
   timestampToKey,
   type ChecklistItem,
   type SortOrders,
@@ -28,6 +30,8 @@ export function createTaskActions(
   | "cancelTask"
   | "deleteTask"
   | "restoreTask"
+  | "importExternalTasks"
+  | "createExternalTask"
   | "permanentDeleteTask"
   | "emptyTrash"
   | "scheduleTask"
@@ -145,6 +149,60 @@ export function createTaskActions(
       void spawnedCleanup.then(() => {
         void ctx.get().syncReminders()
       })
+    },
+
+    importExternalTasks: (external) => {
+      // Rows written by the Quick Entry window through the same SQLite bridge. Only
+      // structurally valid open rows are merged; anything else is ignored (the QE
+      // window surfaces its own errors).
+      const valid = external.filter((task) => isValidTaskRow(task))
+      if (valid.length === 0) return
+      const byId = new Map(valid.map((task) => [task.id, clone(task)] as const))
+      ctx.set((current) => {
+        const tasks = current.tasks.map((task) => byId.get(task.id) ?? task)
+        for (const [id, task] of byId) {
+          if (!tasks.some((existing) => existing.id === id)) tasks.push(task)
+        }
+        return { tasks }
+      })
+      for (const task of byId.values()) ctx.coordinator.markTaskPersisted(task)
+      void ctx.get().syncReminders()
+    },
+
+    createExternalTask: (input) => {
+      // External entry (deep link add / future integrations): a plain Inbox row unless
+      // a planned date was provided. Persists through the coordinator like any task and
+      // keeps a normal undo entry, but never opens the editor.
+      const title = input.title.trim()
+      if (title.length === 0) return false
+      const state = ctx.get()
+      const now = ctx.deps.now()
+      const maxOrder = state.tasks.reduce((max, task) => Math.max(max, task.order), 0)
+      const task = createExternalTask(
+        {
+          title,
+          notes: input.notes ?? "",
+          plannedDate: input.plannedDate ?? null,
+          evening: input.evening ?? false,
+        },
+        { id: ctx.deps.newId(), now: () => now, order: maxOrder + 1 },
+      )
+      if (!task) return false
+      ctx.set((current) => ({
+        tasks: [...current.tasks, task],
+        undoStack: [...current.undoStack.slice(-19), { label: "已添加", tasks: [clone(task)] }],
+      }))
+      void ctx.coordinator.saveTaskNow(task.id).then((ok) => {
+        if (!ok) return
+        ctx.notify({
+          type: "info",
+          message: "已添加",
+          description: task.title,
+          duration: 5500,
+          action: { label: "撤销", run: () => void ctx.get().undoLast() },
+        })
+      })
+      return true
     },
 
     permanentDeleteTask: async (id) => {

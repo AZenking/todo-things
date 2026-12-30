@@ -1,6 +1,6 @@
 # Todo Things
 
-面向个人的任务管理工具，参考 Things 3 的收集、整理、计划、执行和归档流程。首版覆盖 Mac 浏览器和 iPhone PWA，桌面端为 Tauri 2 + SQLite（旧 Dexie 数据经首启迁移入口导入，实际导入按主人指示暂缓）。目前已迁移为 pnpm Workspace + Turborepo 多包工程（M2–M4 已验证，M5 桌面接入大体完成：退出排空、备份导出/导入、SQLite 默认存储与 `.app` 打包已实测）。
+面向个人的任务管理工具，参考 Things 3 的收集、整理、计划、执行和归档流程。首版覆盖 Mac 浏览器和 iPhone PWA，桌面端为 Tauri 2 + SQLite（旧 Dexie 数据经首启迁移入口导入，实际导入按主人指示暂缓）。目前已迁移为 pnpm Workspace + Turborepo 多包工程（M2–M4 已验证，M5 桌面接入大体完成：退出排空、备份导出/导入、SQLite 默认存储与 `.app` 打包已实测；四期桌面原生入口（全局快捷键快速入口小窗、`todo-things://` 深链、原生菜单栏、单实例）已实现，Rust 侧队列与插件事件、前端命令分发已在 Chromium 注入 mock 下端到端实测，锁屏下的真实窗口交互待主人验证）。
 
 | 文档 | 用途 |
 | --- | --- |

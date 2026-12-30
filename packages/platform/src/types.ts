@@ -56,4 +56,11 @@ export interface PlatformCapabilities {
   /** Device-local key/value settings (theme, UI prefs). Returns null when unset. */
   getSetting(key: string): string | null
   setSetting(key: string, value: string): void
+  /**
+   * Desktop Quick Entry global shortcut: the current binding ("" = disabled) or null
+   * when the platform has no Quick Entry support (Web/PWA). setQuickEntryShortcut
+   * registers and persists the new binding; a rejected promise keeps the old one.
+   */
+  getQuickEntryShortcut?(): Promise<string>
+  setQuickEntryShortcut?(shortcut: string): Promise<string>
 }

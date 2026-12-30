@@ -80,6 +80,8 @@
 8. 多选与批量操作（PRD R04）：选择按视图注册可见任务顺序（`selection` slice），导航/筛选变化即清理；⌘/Shift 点选与 ⌘A、Esc 清空已实现，移动端从任务菜单进入多选。批量完成/取消/删除/移动/改期/加标签/创建副本先整事务写入，失败退回逐条写入，未成功项保留选中并由通知内"重试"只处理失败项；整批共享一条撤销记录。多选（>1 行）期间禁用行拖拽。复制创建新身份：保留标题/备注/检查项/标签/日期/归属/重复规则，清空提醒与 spawn 关系、状态 open；⌘C/⌘V 使用应用内剪贴板，⌘V 无内部内容时回退为剪贴板文本新建任务（已实测）。任务转项目：标题/备注/直接标签入项目，检查项按当前顺序转项目任务，原任务移入废纸篓，预览对话框确认后单事务执行，撤销删除新项目与新任务并恢复原任务（已实测）。
 9. 检查项支持拖拽与上移/下移按钮重排并持久化（`reorderChecklist` 直改 checklist 数组顺序）；备注中仅 http(s) 绝对链接渲染为可点击链接（`packages/core/src/notes.ts`，编辑仍在多行输入框内，编辑态不受影响）。全局快捷键（N/⌘K/⌘F/⌘A/⌘C/⌘V/Enter/Space/Delete/⌘Z/Esc/↑↓）在输入框聚焦与中文组词（isComposing/keyCode 229）时不截获，已在 Chromium 合成事件实测。设置面板提供主题（浅/深两态）、侧栏显示领域/标签开关、通知权限状态与请求、备份导入导出、重置示例与快捷键列表；UI 偏好经 platform `getSetting/setSetting`（localStorage）持久化，刷新后恢复（已实测）。搜索含备注为勾选项，历史与废纸篓为独立范围分组，空查询显示最近搜索（会话内保存）。
 
+10. 桌面原生入口（`apps/desktop/src-tauri/src/lib.rs`）：原生菜单（文件/编辑/显示/窗口/帮助）动作经轮询命令队列（`poll_app_commands`，与退出标志同一模式）驱动前端 store 动作，菜单加速键由系统菜单消费、前端 keydown 不重复处理；`todo-things://` 深链（Info.plist CFBundleURLTypes）的 add/show 经同一队列交给共享纯函数 `apps/desktop/src/deep-link.ts` 解析校验（长度上限、必填、未知路由拒绝）；Quick Entry 为独立 `quick-entry.html` 窗口（tauri global-shortcut 插件，默认 ⌘⇧Space，设置面板可改/禁，注册失败恢复默认并提示），保存经同一 SQLite 单连接桥接写入并以 `quick_entry_saved` 通知主窗口合并（`importExternalTasks`）；单实例插件把二次启动转为聚焦主窗口并转发 argv 中的 URL；macOS 进程退出 App Nap（objc2 beginActivity）保证锁屏/遮挡时计时器可用。冷启动 URL 在 `deep_link.get_current()` 读取并入队，前端缓冲命令直到 `initialize` 完成后执行。
+
 ## 5. 后续同步和提醒
 
 双端本地运行不等于自动同步。后续为所有业务实体和视图排序补版本信息，用本地事务同时写入变更和 outbox。操作 ID 去重，设备游标增量拉取。按账号隔离缓存，保留冲突版本供恢复。清空废纸篓后仍保留同步删除标记，直到满足清理条件。

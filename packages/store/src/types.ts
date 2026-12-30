@@ -126,6 +126,18 @@ export interface AppStoreActions {
   cancelTask: (id: string) => void
   deleteTask: (id: string) => void
   restoreTask: (id: string) => void
+  /**
+   * Merges tasks created by another desktop window (Quick Entry) that wrote the same
+   * SQLite database directly. No undo entry: the rows were persisted elsewhere; the
+   * coordinator marks them clean and reminders re-sync.
+   */
+  importExternalTasks: (tasks: Task[]) => void
+  /**
+   * Creates an Inbox task from an external entry point (deep link `add`): persists
+   * through the coordinator with a normal undo entry, never opens the editor, and
+   * works from every view.
+   */
+  createExternalTask: (input: { title: string; notes?: string; plannedDate?: string | null; evening?: boolean }) => boolean
   permanentDeleteTask: (id: string) => Promise<void>
   emptyTrash: () => Promise<void>
   scheduleTask: (id: string, choice: PlannedChoice, date?: string) => boolean

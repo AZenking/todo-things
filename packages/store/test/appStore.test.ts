@@ -1137,6 +1137,25 @@ describe("phase 3: selection, batch ops, duplicate, convert", () => {
     expect(h.storage.tasks.get("chk")?.checklist.map((item) => item.id)).toEqual(["c3", "c1", "c2"])
   })
 
+  it("importExternalTasks merges Quick Entry rows and marks them persisted", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    const external = makeTask({ id: "qe-1", title: "快速入口任务" })
+    h.store.getState().importExternalTasks([external])
+    await settle()
+    expect(h.store.getState().tasks.some((task) => task.id === "qe-1")).toBe(true)
+    // No storage write: the Quick Entry window already persisted the row through the
+    // shared SQLite bridge; the import only mirrors it into this window's state.
+    expect(h.storage.tasks.get("qe-1")).toBeUndefined()
+    // Re-import with edited content replaces the row; invalid rows are dropped.
+    h.store.getState().importExternalTasks([
+      makeTask({ id: "qe-1", title: "快速入口任务（更新）" }),
+      { id: "", title: "坏行" } as unknown as Task,
+    ])
+    await settle()
+    expect(h.store.getState().tasks.find((task) => task.id === "qe-1")?.title).toBe("快速入口任务（更新）")
+  })
+
   it("setUiPrefs persists through the platform and initialize restores them", async () => {
     h = createHarness({ tasks: [] })
     await h.store.getState().initialize()
