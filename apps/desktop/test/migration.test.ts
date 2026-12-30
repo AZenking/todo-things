@@ -51,6 +51,19 @@ describe("desktop boot plan", () => {
       migrationPrompt: null,
     })
   })
+
+  it("never re-offers the migration once SQLite holds data", () => {
+    const plan = planDesktopBoot("sqlite", snapshotFromSeed(), snapshotFromSeed())
+    expect(plan).toEqual({ storageKind: "sqlite", shouldAutoSeed: false, migrationPrompt: null })
+  })
+
+  it("seeds SQLite when both stores are empty", () => {
+    expect(planDesktopBoot("sqlite", emptySnapshot(), emptySnapshot())).toEqual({
+      storageKind: "sqlite",
+      shouldAutoSeed: true,
+      migrationPrompt: null,
+    })
+  })
 })
 
 describe("snapshotHasEntities", () => {

@@ -1,6 +1,6 @@
 # Todo Things
 
-面向个人的任务管理工具，参考 Things 3 的收集、整理、计划、执行和归档流程。首版覆盖 Mac 浏览器和 iPhone PWA，桌面端为 Tauri 2 + SQLite（旧 Dexie 数据经首启迁移导入）。目前已迁移为 pnpm Workspace + Turborepo 多包工程（M2–M4 已验证，M5 桌面接入进行中，剩余 GUI 点击验收）。
+面向个人的任务管理工具，参考 Things 3 的收集、整理、计划、执行和归档流程。首版覆盖 Mac 浏览器和 iPhone PWA，桌面端为 Tauri 2 + SQLite（旧 Dexie 数据经首启迁移入口导入，实际导入按主人指示暂缓）。目前已迁移为 pnpm Workspace + Turborepo 多包工程（M2–M4 已验证，M5 桌面接入大体完成：退出排空、备份导出/导入、SQLite 默认存储与 `.app` 打包已实测）。
 
 | 文档 | 用途 |
 | --- | --- |
@@ -76,7 +76,8 @@ pnpm install
 
 ## 已知限制
 
-- M5 尚有 GUI 点击验收未完成（此前在锁屏环境无法操作窗口）：桌面「导入旧数据」点击后的 Dexie→SQLite 实际切换、原生对话框导入/导出点击流程、编辑后立即退出再启动的数据保留。SQLite 写入与迁移逻辑已由契约测试与单元测试覆盖（node:sqlite 与桌面共用同一 SQL 层）。
-- 桌面持久化改用单一 SQLite 连接桥接而非 tauri-plugin-sql：后者基于连接池，BEGIN/COMMIT 分语句执行会落在不同连接上，无法保证事务原子性（备份导入与多实体写入依赖事务回滚）。
-- `.app`/`.dmg` 安装包与签名更新未验证（本环境以 `cargo build`/`tauri build --debug --no-bundle` 产出可运行二进制）。
+- 按主人指示暂缓：Dexie→SQLite 实际数据导入（迁移提示展示与「暂不」保留 Dexie 路径已实测，SQLite 有数据后不再重复弹提示）。
+- 桌面菜单「导出备份…/导入备份…」的原生对话框需真实鼠标点击确认（自动化注入下面板偶发不显示；前端→Rust 命令与面板回调链路已实测可用，Web 端导出/导入确认流程已在 Chromium 实测）。
+- 桌面持久化改用单一 SQLite 连接桥接而非 tauri-plugin-sql：后者基于连接池，BEGIN/COMMIT 分语句执行会落在不同连接上，无法保证事务原子性（备份导入与多实体写入依赖事务回滚）。Rust→JS 事件投递在本机 WKWebView 下不可靠，退出排空改用 Rust 标志 + 前端轮询。
+- `.app`（debug，28.25 MiB）已可构建并启动；`.dmg` 与签名更新未做（本环境无 Finder 自动化）。
 - `packages/sync`、`packages/server` 尚无调用方，按架构约定暂不建立。

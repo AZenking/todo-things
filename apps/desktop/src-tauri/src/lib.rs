@@ -1,7 +1,17 @@
 use serde_json::{Map, Value as JsonValue};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use tauri::menu::{MenuBuilder, SubmenuBuilder};
 use tauri::{Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+/// Set once the frontend finished its exit drain and asks for the real quit.
+static EXIT_ALLOWED: AtomicBool = AtomicBool::new(false);
+
+/// Set when a close/quit gesture asks the app to exit; the frontend polls this so the
+/// exit drain (ARCHITECTURE §4.3) runs before anything is torn down.
+static EXIT_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 /// Generic SQLite bridge over ONE connection. Every statement — including
 /// BEGIN IMMEDIATE / COMMIT / ROLLBACK and the schema DDL — is built by the shared
@@ -95,18 +105,76 @@ async fn sqlite_select(
     .map_err(|e| e.to_string())?
 }
 
+/// The frontend calls this after the exit drain (ARCHITECTURE §4.3) so Cmd+Q and the
+/// Dock/context-menu quit go through the same drain as the window close button.
 #[tauri::command]
-fn read_backup_file(path: String) -> Result<String, String> {
-    let metadata = std::fs::metadata(&path).map_err(|e| format!("无法读取备份文件：{e}"))?;
-    if metadata.len() > 64 * 1024 * 1024 {
-        return Err("备份文件超过大小限制（64 MiB）".into());
-    }
-    std::fs::read_to_string(&path).map_err(|e| format!("无法读取备份文件：{e}"))
+fn request_exit(_app: tauri::AppHandle) {
+    eprintln!("[exit-drain] request_exit called");
+    // The frontend only calls this AFTER the pending-write queue drained, so every
+    // committed write is already durable (WAL); a hard exit is safe here and avoids
+    // any further event-loop interaction.
+    EXIT_ALLOWED.store(true, Ordering::SeqCst);
+    std::process::exit(0);
 }
 
+/// Polled by the frontend: true once a close/quit gesture asked for the exit. Consumes
+/// the flag so the next gesture can request another drain after the user cancels.
 #[tauri::command]
-fn write_backup_file(path: String, contents: String) -> Result<(), String> {
-    std::fs::write(&path, contents).map_err(|e| format!("无法写入备份文件：{e}"))
+fn poll_exit_request() -> bool {
+    EXIT_REQUESTED.swap(false, Ordering::SeqCst)
+}
+
+/// Production export path: the JS-async plugin `save()` hangs in this environment (the
+/// panel never displays), so the desktop platform drives the SAME native panel from Rust
+/// and writes the file inside the completion callback. Resolves once the user picks a
+/// path (true) or cancels (false).
+#[tauri::command]
+async fn save_text_file_dialog(
+    app: tauri::AppHandle,
+    filename: String,
+    contents: String,
+) -> Result<bool, String> {
+    let (tx, rx) = std::sync::mpsc::channel::<Option<PathBuf>>();
+    app.dialog()
+        .file()
+        .set_file_name(&filename)
+        .save_file(move |path: Option<tauri_plugin_dialog::FilePath>| {
+            let outcome = path.and_then(|p| {
+                let target = PathBuf::from(p.to_string());
+                std::fs::write(&target, &contents).ok().map(|_| target)
+            });
+            eprintln!(
+                "[exit-drain] save_text_file_dialog callback: written={:?}",
+                outcome.as_ref().map(|p| p.as_os_str())
+            );
+            let _ = tx.send(outcome);
+        });
+    let result = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(result.is_some())
+}
+
+/// Production import path: native open panel, file read on the callback thread. Returns
+/// None when the user cancels.
+#[tauri::command]
+async fn pick_text_file_dialog(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
+    app.dialog()
+        .file()
+        .add_filter("Todo Things 备份", &["json"])
+        .pick_file(move |path: Option<tauri_plugin_dialog::FilePath>| {
+            let content = path.and_then(|p| std::fs::read_to_string(p.to_string()).ok());
+            eprintln!(
+                "[exit-drain] pick_text_file_dialog callback: picked={}",
+                content.is_some()
+            );
+            let _ = tx.send(content);
+        });
+    tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_or(Ok(None), |content| Ok(Some(content)))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -115,6 +183,22 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            // Standard macOS menu bar: Cmd+W closes the window through tauri's
+            // close-requested hook, and the custom quit item routes Cmd+Q through the
+            // exit drain (ARCHITECTURE §4.3). The PREDEFINED quit item cannot be used:
+            // on macOS it calls NSApp terminate: directly and never fires
+            // RunEvent::ExitRequested, which would drop unsaved writes.
+            #[cfg(target_os = "macos")]
+            {
+                let quit = tauri::menu::MenuItem::with_id(app, "quit-app", "退出 Todo Things", true, Some("CmdOrCtrl+Q"))?;
+                let file = SubmenuBuilder::new(app, "文件")
+                    .close_window()
+                    .separator()
+                    .item(&quit)
+                    .build()?;
+                let menu = MenuBuilder::new(app).item(&file).build()?;
+                app.set_menu(menu)?;
+            }
             let config_dir: PathBuf = app
                 .path()
                 .app_config_dir()
@@ -134,9 +218,40 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             sqlite_execute,
             sqlite_select,
-            read_backup_file,
-            write_backup_file
+            poll_exit_request,
+            save_text_file_dialog,
+            pick_text_file_dialog,
+            request_exit
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .on_menu_event(|_app, event| {
+            if event.id() == "quit-app" {
+                eprintln!("[exit-drain] menu quit-app fired");
+                EXIT_REQUESTED.store(true, Ordering::SeqCst);
+            }
+        })
+        .on_window_event(|_window, event| {
+            // Hold every window close: the frontend polls the flag, drains the pending
+            // writes, and exits through request_exit. Rust→JS event delivery is not
+            // relied on here.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                eprintln!("[exit-drain] window close requested");
+                api.prevent_close();
+                EXIT_REQUESTED.store(true, Ordering::SeqCst);
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, event| {
+            // Belt-and-braces: even if a quit gesture bypasses the flag (app.exit from
+            // elsewhere), hold the exit unless the drain called request_exit.
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                eprintln!(
+                    "[exit-drain] ExitRequested allowed={}",
+                    EXIT_ALLOWED.load(Ordering::SeqCst)
+                );
+                if !EXIT_ALLOWED.load(Ordering::SeqCst) {
+                    api.prevent_exit();
+                }
+            }
+        });
 }

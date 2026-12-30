@@ -48,14 +48,20 @@ export function snapshotHasEntities(snapshot: StorageSnapshot): boolean {
  * First-run migration decision (ARCHITECTURE §4.4). SQLite is the desktop default; when
  * it has never been used but the old Dexie database holds data, auto-seeding is skipped
  * and an explicit import is offered. Nothing is merged automatically and the Dexie
- * database stays untouched so the user can fall back to it.
+ * database stays untouched so the user can fall back to it. Once SQLite holds data the
+ * migration is never offered again — re-importing would overwrite newer SQLite edits
+ * with stale Dexie data.
  */
 export function planDesktopBoot(
   pref: DesktopStoragePref,
   dexieSnapshot: StorageSnapshot | null,
+  sqliteSnapshot: StorageSnapshot | null = null,
 ): DesktopBootPlan {
   if (pref === "dexie") {
     return { storageKind: "dexie", shouldAutoSeed: true, migrationPrompt: null }
+  }
+  if (sqliteSnapshot && snapshotHasEntities(sqliteSnapshot)) {
+    return { storageKind: "sqlite", shouldAutoSeed: false, migrationPrompt: null }
   }
   if (dexieSnapshot && snapshotHasEntities(dexieSnapshot)) {
     const backup = exportBackup(dexieSnapshot)

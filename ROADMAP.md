@@ -6,7 +6,7 @@ P0 覆盖单设备离线工作流，P1 补齐首发所需的效率功能和跨�
 
 V3 工程版本 0.3.0 已有 8 个业务视图、原地编辑、日期选择、排序、撤销、Dexie 和 PWA 构建配置。此前已检查类型、部分桌面与手机尺寸、创建和刷新持久化。原功能版本号表示范围，不能据此认定整版已验收。下方保留原功能清单，M1 逐项核对，避免重复开发。
 
-下一步先执行 M1–M6，再按差异补齐产品功能。参见[架构方案](ARCHITECTURE.md)与[开发周期](DEVELOPMENT.md)。截至 2026-12-29，M2–M4 已迁移并验证，M5 仅完成桌面前端与 Tauri 2 脚手架，M6 未开始。
+下一步先执行 M1–M6，再按差异补齐产品功能。参见[架构方案](ARCHITECTURE.md)与[开发周期](DEVELOPMENT.md)。截至 2026-12-30，M2–M4 已迁移并验证，M5 桌面接入大体完成（按主人要求，Dexie→SQLite 实际数据导入暂缓），M6 未开始。
 
 ## 双端架构迁移 · P0
 
@@ -18,10 +18,10 @@ V3 工程版本 0.3.0 已有 8 个业务视图、原地编辑、日期选择、�
 - [x] **M4 持久化** Store 通过契约访问存储。旧 IndexedDB 升级后记录与排序一致。模拟写入失败、数据库不可用和删除失败，验证可恢复且无虚假成功提示。
   - 证据：`packages/storage/src/contract-suite.ts` 对 Dexie 实现运行 13 项测试全过（含事务回滚、写/删除失败抛错、数据库无法打开、重置示例），store 17 项测试覆盖串行保存、写失败保留内容并可重试、永久删除/清空废纸篓失败恢复列表、撤销失败保留栈、数据库不可用进入恢复状态且不写入示例数据；浏览器中预置旧 v1 数据（含 `meta.seeded` 与 `sortOrders`）加载新构建后任务/项目/分组/标签/检查项和 Today 排序保持一致；真实浏览器模拟 `put`/`delete` 失败与 `indexedDB` 缺失，验证重试、失败提示、恢复界面与不清库。
 - [ ] **M5 桌面接入** Tauri 2 可独立安装启动。先验证 WebView，再切换 SQLite。验证备份导入、原生窗口、权限范围和编辑后立即退出。桌面不注册 Service Worker，Web 不打入原生 API。
-  - 进行中。已完成并验证：MSRV 修复（Cargo.lock 固定 `cargo-platform 0.3.3`，rust-version 1.91 ≤ 本机 1.94.1，`cargo check`/`cargo build` 不再需要 `--ignore-rust-version`）；`pnpm tauri build --debug --no-bundle` 产出可运行二进制；真实启动 Tauri 窗口加载 WebView 与示例数据（截图），桌面 WKWebView 的 IndexedDB(Dexie) 读写正常；桌面 dist 无 SW/manifest，Web dist 含 PWA 且无 Tauri API；退出前排空（SaveCoordinator.flushAll + onCloseRequested 确认对话框，store 28 项测试）；备份导出/导入（带版本格式、结构/引用/日期/状态/排序校验、冲突预览、事务导入与数量核对，storage 契约 9 项 + store 6 项测试；浏览器实测导出下载、非法文件拒绝、冲突预览、确认导入后刷新保持）；`packages/storage-sqlite` 通过与 Dexie 相同的契约测试 9 项（node:sqlite），桌面经单一连接 SQLite 桥接执行同一 SQL；桌面首启迁移入口 planDesktopBoot 6 项测试，实测启动建库建表并检测到旧 Dexie 数据。
-  - 未验证（当时 Mac 锁屏，仅能在解锁后执行）：点击「导入旧数据」完成 Dexie→SQLite 实际切换；桌面原生文件对话框导入/导出点击流程；桌面编辑后立即退出再启动的数据保留；关闭窗口确认对话框交互；`.app`/`.dmg` 安装包（本环境用 `--no-bundle`）。
+  - 进行中（2026-12-30）。已完成并验证：MSRV 修复（Cargo.lock 固定 `cargo-platform 0.3.3`，`cargo check`/`cargo build` 无需 `--ignore-rust-version`）；`pnpm desktop:tauri` 真实启动 Tauri 窗口（截图）；桌面默认 SQLite 存储（`packages/storage-sqlite` 共用 SQL 层 + Tauri rusqlite 单连接桥接，契约测试用 node:sqlite 跑同一 SQL，9 项全过）；桌面首启迁移提示：检测到旧 Dexie 数据弹出「导入旧数据/暂不」，选「暂不」后 `todo-things-desktop-storage=dexie`、SQLite 保持 0 行、Dexie 数据无损（截图），提示展示与取消路径已实测；迁移提示在 SQLite 已有数据后不再出现（防旧数据覆盖，含单元测试）；退出排空：关闭/退出请求置标志，前端轮询执行 `flushForExit`，写入失败（SQLite `BEGIN EXCLUSIVE` 锁注入）时弹「还有未保存的修改」确认框（截图），「取消退出」后应用存活、手动「重试」提交成功，「仍要退出」/再次关闭排空后 `request_exit` 干净退出，重启后数据保留（截图与库查询）；备份导出/导入存储层（带版本格式、校验、冲突预览、事务导入，契约与 store 测试）浏览器端实测通过；`.app` 打包（`pnpm --filter @todo-things/desktop tauri build --debug --bundles app`，28.25 MiB）并以隔离 `HOME` 启动验证加载与种子；`pnpm typecheck`、`pnpm test`（15 任务）、`pnpm build` 全绿，桌面 dist 无 SW/manifest，Web dist 含 PWA 且无 Tauri API；缓存图验证 core 修改失效 9 包、还原后 FULL TURBO。
+  - 未完成（按主人指示暂缓 + 环境限制）：Dexie→SQLite 实际数据导入与「导入旧数据」确认后的切换（主人指示暂不导入真实数据，提示展示与「暂不」路径已实测）；桌面菜单「导出备份…/导入备份…」的原生对话框交互确认（前端→Rust 命令链路与面板机制已由日志与 Rust 侧回调实测，面板在自动化注入下偶发不显示，真实鼠标点击待主人验证；Web 端导出下载与导入确认对话框此前已在 Chromium 实测）；`.dmg`（本环境未做 Finder 自动化）；iPhone 真机项归 M6。
 - [ ] **M6 双端回归** 两种存储通过同一套契约测试。在 Mac 和 iPhone 主屏幕分别验证离线启动、编辑、重启与恢复。记录导入失败回退结果和移动端推送可行性。
-  - 未开始：尚无第二套 SQLite 实现、Mac 安装包与 iPhone 主屏幕真机验证。
+  - 部分前置已就绪：SQLite 契约测试套件与桌面实现已在 M5 完成；Mac `.app` 安装包可构建。未开始：iPhone 主屏幕真机验证与推送可行性。
 
 数据不一致时暂停切换，保留可运行的旧入口和原始数据，验证修复后再迁移。M6 不代表跨设备同步已实现。
 

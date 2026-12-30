@@ -1,4 +1,4 @@
-import { getCurrentWindow } from "@tauri-apps/api/window"
+import { invoke } from "@tauri-apps/api/core"
 import { createRoot } from "react-dom/client"
 import { AppProviders, AppShell, useAppStore } from "@todo-things/app"
 import { importBackupFile, type TodoStorage } from "@todo-things/storage"
@@ -6,7 +6,13 @@ import { createIndexedDbStorage } from "@todo-things/storage-indexeddb"
 import { createAppStore, type AppStoreApi } from "@todo-things/store"
 import { Toaster } from "@todo-things/ui"
 import { showNotice } from "./notifications"
-import { planDesktopBoot, readStoragePref, writeStoragePref, type MigrationPrompt } from "./legacy-migration"
+import {
+  planDesktopBoot,
+  readStoragePref,
+  snapshotHasEntities,
+  writeStoragePref,
+  type MigrationPrompt,
+} from "./legacy-migration"
 import { createDesktopPlatform } from "./platform"
 import { createDesktopSqliteStorage } from "./sqlite-driver"
 import "./index.css"
@@ -19,21 +25,22 @@ function ThemeToaster() {
 const root = document.getElementById("root")
 if (!root) throw new Error("Root element missing")
 
-// Exit drain (ARCHITECTURE §4.3): wait for the pending-write queue on window close and
+// Exit drain (ARCHITECTURE §4.3): wait for the pending-write queue before the app goes
+// away — on the window close button and on quit gestures (Cmd+Q, Dock menu) alike — and
 // let the user cancel when a write failed, so nothing is dropped silently.
 function wireExitDrain(store: AppStoreApi): void {
-  const tauriWindow = getCurrentWindow()
   let closing = false
-  void tauriWindow.onCloseRequested((event) => {
-    event.preventDefault()
+
+  const drainAndExit = (): void => {
     if (closing) return
+    void invoke("debug_note", { message: "drainAndExit start" })
     closing = true
-    void store
+    store
       .getState()
       .flushForExit()
       .then((flushed) => {
         if (flushed) {
-          void tauriWindow.destroy()
+          requestAppExit()
           return
         }
         closing = false
@@ -45,11 +52,31 @@ function wireExitDrain(store: AppStoreApi): void {
           danger: true,
           onConfirm: () => {
             closing = true
-            void tauriWindow.destroy()
+            requestAppExit()
           },
         })
       })
-  })
+      .catch(() => {
+        closing = false
+      })
+  }
+
+  // Rust→JS event delivery proved unreliable in this WebView, so close/quit gestures
+  // set a flag in Rust and this poll consumes it. The runtime holds the window close,
+  // and request_exit releases the process once the drain finished. The poll stays armed
+  // for the whole session so a gesture after a cancelled exit drains again.
+  window.setInterval(() => {
+    void invoke<boolean>("poll_exit_request")
+      .then((requested) => {
+        if (requested) drainAndExit()
+      })
+      .catch(() => {})
+  }, 400)
+}
+
+/** Finish a drain-initiated quit: releases the ExitRequested hold in Rust. */
+function requestAppExit(): void {
+  void invoke("request_exit")
 }
 
 /**
@@ -109,14 +136,16 @@ async function bootstrap(): Promise<void> {
   const sqlite: TodoStorage = createDesktopSqliteStorage()
   const storage: TodoStorage = pref === "sqlite" ? sqlite : createIndexedDbStorage()
 
-  // One read-only look at the legacy Dexie database decides whether a migration prompt
-  // replaces the sample-data seeding; the decision itself is unit-tested.
-  let bootPlan = planDesktopBoot(pref, null)
+  // Read-only looks at both databases decide whether a migration prompt replaces the
+  // sample-data seeding; the decision itself is unit-tested (planDesktopBoot).
+  let bootPlan = planDesktopBoot(pref, null, null)
   if (pref === "sqlite") {
-    try {
-      bootPlan = planDesktopBoot(pref, await createIndexedDbStorage().load())
-    } catch {
-      bootPlan = planDesktopBoot(pref, null)
+    const sqliteSnapshot = await sqlite.load().catch(() => null)
+    if (sqliteSnapshot && snapshotHasEntities(sqliteSnapshot)) {
+      bootPlan = planDesktopBoot(pref, null, sqliteSnapshot)
+    } else {
+      const dexieSnapshot = await createIndexedDbStorage().load().catch(() => null)
+      bootPlan = planDesktopBoot(pref, dexieSnapshot, sqliteSnapshot)
     }
   }
 
