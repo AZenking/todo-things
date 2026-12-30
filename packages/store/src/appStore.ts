@@ -11,6 +11,7 @@ import { createNavigationActions } from "./slices/navigation"
 import { createPreferencesActions } from "./slices/preferences"
 import { createProjectActions } from "./slices/projects"
 import { createRepeatActions } from "./slices/repeat"
+import { createSelectionActions } from "./slices/selection"
 import { createTagActions } from "./slices/tags"
 import { createTaskActions } from "./slices/tasks"
 import { createUndoActions } from "./slices/undo"
@@ -156,7 +157,17 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       expandedAnytime: {},
       theme: initialTheme,
       undoStack: [],
-      moveDialogTaskId: null,
+      moveDialogTaskIds: [],
+      selection: [],
+      selectionAnchorId: null,
+      multiSelect: false,
+      visibleOrder: [],
+      visibleOrderMap: {},
+      clipboardTaskIds: [],
+      uiPrefs: { showTags: true, showAreas: true },
+      recentSearches: [],
+      convertDialogTaskId: null,
+      settingsOpen: false,
       tagManagerOpen: false,
       headingDialog: null,
       confirmDialog: null,
@@ -174,6 +185,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       ...createAreaActions(ctx),
       ...createTagActions(ctx),
       ...createRepeatActions(ctx),
+      ...createSelectionActions(ctx),
       ...createUndoActions(ctx),
     }
   })

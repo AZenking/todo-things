@@ -12,9 +12,13 @@ import { cn } from "@todo-things/ui"
 import { projectProgress } from "@todo-things/core"
 import { useAppStore } from "@/store"
 
-/** Move targets mirror Things 3: uncategorized, areas, then projects (indented under area). */
+/**
+ * Move targets mirror Things 3: uncategorized, areas, then projects (indented under
+ * area). Also drives batch moves: opened with several ids it applies batchMove and the
+ * target rows highlight only when every selected task already sits there.
+ */
 export function MoveDialog() {
-  const taskId = useAppStore((state) => state.moveDialogTaskId)
+  const taskIds = useAppStore((state) => state.moveDialogTaskIds)
   const closeMoveDialog = useAppStore((state) => state.closeMoveDialog)
   const tasks = useAppStore((state) => state.tasks)
   const projects = useAppStore((state) => state.projects)
@@ -22,10 +26,16 @@ export function MoveDialog() {
   const draft = useAppStore((state) => state.draft)
   const moveTask = useAppStore((state) => state.moveTask)
   const moveTaskToArea = useAppStore((state) => state.moveTaskToArea)
+  const batchMove = useAppStore((state) => state.batchMove)
 
-  const task = taskId
-    ? (tasks.find((t) => t.id === taskId) ?? (draft?.id === taskId ? draft : null))
+  const batch = taskIds.length > 1
+  const task = taskIds[0]
+    ? (tasks.find((t) => t.id === taskIds[0]) ?? (draft?.id === taskIds[0] ? draft : null))
     : null
+  const allInProject = (projectId: string | null) =>
+    taskIds.every((id) => tasks.find((t) => t.id === id)?.projectId === projectId)
+  const allInArea = (areaId: string | null) =>
+    taskIds.every((id) => tasks.find((t) => t.id === id)?.areaId === areaId)
 
   const buttonClass =
     "flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-[14px] leading-5 text-ink outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-9"
@@ -44,7 +54,7 @@ export function MoveDialog() {
           <DialogHeader className="pr-8">
             <DialogTitle>移动到</DialogTitle>
             <DialogDescription className="truncate">
-              {task.title.trim() || "未命名任务"}
+              {batch ? `${taskIds.length} 个任务` : (task.title.trim() || "未命名任务")}
             </DialogDescription>
           </DialogHeader>
 
@@ -54,13 +64,17 @@ export function MoveDialog() {
               data-move-target="none"
               className={buttonClass}
               onClick={() => {
-                if (task.projectId || task.areaId) moveTask(task.id, null)
+                if (batch) {
+                  if (task.projectId || task.areaId) batchMove({ projectId: null, areaId: null, headingId: null }, taskIds)
+                } else if (task.projectId || task.areaId) {
+                  moveTask(task.id, null)
+                }
                 closeMoveDialog()
               }}
             >
               <Circle className="size-4 shrink-0 text-muted" strokeWidth={1.8} />
               <span className="min-w-0 flex-1 truncate">未归类</span>
-              {!task.projectId && !task.areaId && (
+              {(batch ? allInProject(null) && allInArea(null) : !task.projectId && !task.areaId) && (
                 <Check className="size-4 text-accent" strokeWidth={2.2} />
               )}
             </button>
@@ -75,7 +89,11 @@ export function MoveDialog() {
                     data-move-target={area.id}
                     className={buttonClass}
                     onClick={() => {
-                      if (!selected) moveTaskToArea(task.id, area.id)
+                      if (batch) {
+                        if (!allInArea(area.id)) batchMove({ projectId: null, areaId: area.id, headingId: null }, taskIds)
+                      } else if (!selected) {
+                        moveTaskToArea(task.id, area.id)
+                      }
                       closeMoveDialog()
                     }}
                   >
@@ -98,7 +116,11 @@ export function MoveDialog() {
                           data-move-target={project.id}
                           className={cn(buttonClass, "pl-[26px]")}
                           onClick={() => {
-                            if (!projectSelected) moveTask(task.id, project.id)
+                            if (batch) {
+                              if (!allInProject(project.id)) batchMove({ projectId: project.id, areaId: null, headingId: null }, taskIds)
+                            } else if (!projectSelected) {
+                              moveTask(task.id, project.id)
+                            }
                             closeMoveDialog()
                           }}
                         >
@@ -135,10 +157,14 @@ export function MoveDialog() {
                     type="button"
                     data-move-target={project.id}
                     className={buttonClass}
-                    onClick={() => {
-                      if (!selected) moveTask(task.id, project.id)
-                      closeMoveDialog()
-                    }}
+                  onClick={() => {
+                    if (batch) {
+                      if (!allInProject(project.id)) batchMove({ projectId: project.id, areaId: null, headingId: null }, taskIds)
+                    } else if (!selected) {
+                      moveTask(task.id, project.id)
+                    }
+                    closeMoveDialog()
+                  }}
                   >
                     <ProgressRing
                       done={progress.done}

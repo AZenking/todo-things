@@ -26,6 +26,15 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
       const entryAreas = (entry.areas ?? []).map(clone)
       const entryTags = (entry.tags ?? []).map(clone)
       const spawnedIds = (entry.spawned ?? []).map((task) => task.id)
+      // Entities the operation created (task copies, converted project + tasks):
+      // undo removes them while untouched. Copies are untouched while open with
+      // createdAt === updatedAt; the converted project has no edit tracking, so the
+      // contract is undo immediately after the conversion.
+      const createdTaskIds = (entry.deleteTaskIds ?? []).filter((id) => {
+        const task = state.tasks.find((candidate) => candidate.id === id)
+        return !!task && task.status === "open" && task.updatedAt === task.createdAt
+      })
+      const createdProjectIds = entry.deleteProjectIds ?? []
 
       // Pending writes for these entities must settle before the undo snapshot is committed,
       // otherwise an older queued write could overwrite the restored values.
@@ -46,6 +55,8 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
               await tx.deleteTask(id)
             }
           }
+          for (const id of createdTaskIds) await tx.deleteTask(id)
+          for (const id of createdProjectIds) await tx.deleteProject(id)
           if (entry.sortOrders) await tx.putSortOrders(nextSortOrders)
         })
       } catch {
@@ -73,8 +84,12 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
         }
       }
       ctx.set({
-        tasks: nextTasks.filter((task) => !removedSpawned.has(task.id)),
-        projects: mergedProjects,
+        tasks: nextTasks.filter(
+          (task) =>
+            !removedSpawned.has(task.id) &&
+            !(createdTaskIds.includes(task.id) && task.status === "open" && task.updatedAt === task.createdAt),
+        ),
+        projects: mergedProjects.filter((project) => !createdProjectIds.includes(project.id)),
         areas: mergedAreas,
         tags: mergedTags,
         sortOrders: nextSortOrders,

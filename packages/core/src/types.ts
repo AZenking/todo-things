@@ -134,6 +134,13 @@ export interface UndoEntry {
    * Undo removes them while they are still untouched open rows.
    */
   spawned?: Task[]
+  /**
+   * Entities created by task→project conversion. Undo deletes them while they are
+   * still untouched (tasks: untouched open rows; projects: always, they have no
+   * edit-tracking yet, so conversion undo immediately after the op is the contract).
+   */
+  deleteTaskIds?: string[]
+  deleteProjectIds?: string[]
 }
 
 /** Things 3-like tag palette; the first entry is the default when `Tag.color` is unset. */

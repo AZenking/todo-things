@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   DndContext,
   DragOverlay,
@@ -35,10 +35,14 @@ function SortableTaskRow({
   dragDisabled: boolean
   planBadgeDate?: string
 }) {
+  const selected = useAppStore((state) => state.selection.includes(task.id))
+  const selectionSize = useAppStore((state) => state.selection.length)
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({
       id: task.id,
-      disabled: dragDisabled || task.status !== "open",
+      // Multi-selection (>1 rows) disables row drag: group drag needs group order
+      // semantics we deliberately do not guess (documented in the phase 3 report).
+      disabled: dragDisabled || task.status !== "open" || (selectionSize > 1 && selectionSize !== 0),
     })
 
   return (
@@ -54,10 +58,11 @@ function SortableTaskRow({
         />
       )}
       <div className={cn(isDragging && "opacity-20")}>
-        <TaskRow
+          <TaskRow
           task={task}
           view={view}
           planBadgeDate={planBadgeDate}
+          selected={selected}
           dragHandleProps={
             task.status === "open"
               ? { attributes, listeners, setActivatorNodeRef, isDragging }
@@ -85,7 +90,14 @@ export function TaskList({
   const editingId = useAppStore((state) => state.editingId)
   const draft = useAppStore((state) => state.draft)
   const reorderGroup = useAppStore((state) => state.reorderGroup)
+  const updateVisibleOrder = useAppStore((state) => state.updateVisibleOrder)
   const [activeId, setActiveId] = useState<string | null>(null)
+
+  // Registry for ⌘A / Shift-range / ↑↓ keyboard selection (PRD R04 §5). Per group,
+  // so views with several TaskLists (Today 普通/今晚) union into one visible order.
+  useEffect(() => {
+    updateVisibleOrder(groupKey, tasks.map((task) => task.id))
+  }, [groupKey, tasks, updateVisibleOrder])
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),

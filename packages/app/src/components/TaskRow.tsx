@@ -29,11 +29,13 @@ export function TaskRow({
   view,
   dragHandleProps,
   planBadgeDate,
+  selected = false,
 }: {
   task: Task
   view: View
   dragHandleProps?: DragHandleProps
   planBadgeDate?: string
+  selected?: boolean
 }) {
   const projects = useAppStore((state) => state.projects)
   const tags = useAppStore((state) => state.tags)
@@ -41,6 +43,8 @@ export function TaskRow({
   const openEditor = useAppStore((state) => state.openEditor)
   const completeTask = useAppStore((state) => state.completeTask)
   const restoreTask = useAppStore((state) => state.restoreTask)
+  const rowClickSelect = useAppStore((state) => state.rowClickSelect)
+  const multiSelect = useAppStore((state) => state.multiSelect)
 
   const isOpenTask = task.status === "open"
   const context = taskContext(task, view, projects)
@@ -113,13 +117,21 @@ export function TaskRow({
       data-task-row
       data-task-id={task.id}
       data-task-status={task.status}
+      data-selected={selected || undefined}
       tabIndex={0}
-      onClick={() => {
+      onClick={(event) => {
+        const meta = event.metaKey || event.ctrlKey
+        const shift = event.shiftKey
+        if (multiSelect || meta || shift) {
+          event.stopPropagation()
+          rowClickSelect(task.id, { meta, shift })
+          return
+        }
         if (isOpenTask) openEditor(task.id)
       }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return
-        if (event.nativeEvent.isComposing) return
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return
         if (event.key === "Enter" || event.key === " ") {
           if (isOpenTask) {
             event.preventDefault()
@@ -131,6 +143,7 @@ export function TaskRow({
         "group flex min-h-[52px] items-start rounded-md py-2.5 outline-none md:min-h-[30px] md:py-0",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         isOpenTask && "cursor-default hover:bg-hover",
+        selected && "bg-selected",
       )}
     >
       <span

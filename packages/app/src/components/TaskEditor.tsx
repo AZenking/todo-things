@@ -8,10 +8,14 @@ import {
 import { motion, useReducedMotion } from "motion/react"
 import {
   AlarmClock,
+  ArrowDown,
+  ArrowUp,
   CalendarDays,
   Check,
+  ExternalLink,
   Flag,
   Folder,
+  GripVertical,
   ListChecks,
   Repeat as RepeatIcon,
   Tag as TagIcon,
@@ -28,6 +32,7 @@ import { TagPicker } from "@/components/pickers/TagPicker"
 import {
   deadlineInfo,
   describeRepeatRule,
+  extractNoteLinks,
   formatReminderTime,
   plannedDateLabel,
   reminderDueState,
@@ -36,8 +41,157 @@ import type { ChecklistItem, Tag, Task } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
 import { projectPath } from "@todo-things/core"
 import { useAppStore, useAppStoreApi } from "@/store"
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
 
 type OpenPicker = "planned" | "tag" | "deadline" | "repeat" | "reminder" | null
+
+/** Rendered http(s) links from the notes; editing stays in the textarea (IME-safe). */
+function NoteLinks({ notes }: { notes: string }) {
+  const links = extractNoteLinks(notes)
+  if (links.length === 0) return null
+  return (
+    <div className="mb-1 flex flex-col gap-0.5" data-testid="note-links">
+      {links.map((link) => (
+        <a
+          key={link.url + link.start}
+          href={link.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => event.stopPropagation()}
+          className="inline-flex w-fit min-h-6 items-center gap-1 break-all text-[13px] leading-5 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <ExternalLink className="size-3 shrink-0" strokeWidth={1.8} />
+          {link.url}
+        </a>
+      ))}
+    </div>
+  )
+}
+
+interface SortableChecklistRowProps {
+  item: ChecklistItem
+  taskId: string
+  canMoveUp: boolean
+  canMoveDown: boolean
+  onMove: (itemId: string, offset: -1 | 1) => void
+  onEnter: (item: ChecklistItem) => void
+}
+
+/** One checklist row: drag handle + keyboard up/down, order persisted via the store. */
+function SortableChecklistRow({
+  item,
+  taskId,
+  canMoveUp,
+  canMoveDown,
+  onMove,
+  onEnter,
+}: SortableChecklistRowProps) {
+  const updateChecklistItem = useAppStore((state) => state.updateChecklistItem)
+  const removeChecklistItem = useAppStore((state) => state.removeChecklistItem)
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
+    useSortable({ id: item.id })
+  const iconButton =
+    "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-control outline-none hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-0 md:size-6"
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn("group flex items-center", isDragging && "opacity-40")}
+      data-checklist-row={item.id}
+    >
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center md:h-[22px] md:w-[18px]">
+        <Checkbox
+          checked={item.done}
+          aria-label={`检查项：${item.text.trim() || "未命名"}`}
+          onCheckedChange={(checked) => updateChecklistItem(taskId, item.id, { done: checked === true })}
+        />
+      </span>
+      <input
+        data-checklist-input={item.id}
+        aria-label="检查项"
+        placeholder="检查项"
+        autoComplete="off"
+        value={item.text}
+        onChange={(event) => updateChecklistItem(taskId, item.id, { text: event.target.value })}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return
+          if (event.key === "Enter") {
+            event.preventDefault()
+            onEnter(item)
+          }
+        }}
+        className={cn(
+          "min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] font-normal leading-6 text-ink outline-none placeholder:text-hint md:text-[14px] md:leading-[22px]",
+          item.done && "text-muted line-through",
+        )}
+      />
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label="拖动检查项排序"
+        title="拖动排序"
+        onClick={(event) => event.stopPropagation()}
+        className={cn(
+          iconButton,
+          "cursor-grab touch-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100",
+        )}
+      >
+        <GripVertical className="size-4 md:size-[14px]" />
+      </button>
+      <button
+        type="button"
+        aria-label="上移检查项"
+        title="上移"
+        disabled={canMoveUp}
+        onClick={() => onMove(item.id, -1)}
+        className={cn(iconButton, "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100")}
+      >
+        <ArrowUp className="size-4 md:size-[14px]" strokeWidth={1.8} />
+      </button>
+        <button
+          type="button"
+          aria-label="下移检查项"
+          title="下移"
+          disabled={canMoveDown}
+          onClick={() => onMove(item.id, 1)}
+          className={cn(iconButton, "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100")}
+        >
+          <ArrowDown className="size-4 md:size-[14px]" strokeWidth={1.8} />
+        </button>
+      <button
+        type="button"
+        aria-label="移除检查项"
+        title="移除检查项"
+        onClick={() => removeChecklistItem(taskId, item.id)}
+        className={cn(
+          iconButton,
+          "hover:text-danger md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100",
+        )}
+      >
+        <X className="size-[14px]" strokeWidth={1.8} />
+      </button>
+    </div>
+  )
+}
 
 export function TaskEditor({ task }: { task: Task }) {
   const projects = useAppStore((state) => state.projects)
@@ -48,10 +202,33 @@ export function TaskEditor({ task }: { task: Task }) {
   const updateTask = useAppStore((state) => state.updateTask)
   const closeEditor = useAppStore((state) => state.closeEditor)
   const addChecklistItem = useAppStore((state) => state.addChecklistItem)
-  const updateChecklistItem = useAppStore((state) => state.updateChecklistItem)
   const removeChecklistItem = useAppStore((state) => state.removeChecklistItem)
+  const reorderChecklist = useAppStore((state) => state.reorderChecklist)
   const openMoveDialog = useAppStore((state) => state.openMoveDialog)
   const storeApi = useAppStoreApi()
+
+  const checklistSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+
+  const handleChecklistDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const oldIndex = task.checklist.findIndex((item) => item.id === active.id)
+    const newIndex = task.checklist.findIndex((item) => item.id === over.id)
+    if (oldIndex < 0 || newIndex < 0) return
+    reorderChecklist(task.id, arrayMove(task.checklist, oldIndex, newIndex).map((item) => item.id))
+  }
+
+  const moveChecklistItem = (itemId: string, offset: -1 | 1) => {
+    const index = task.checklist.findIndex((item) => item.id === itemId)
+    const target = index + offset
+    if (index < 0 || target < 0 || target >= task.checklist.length) return
+    const ordered = arrayMove(task.checklist, index, target).map((item) => item.id)
+    reorderChecklist(task.id, ordered)
+    setPendingFocusId(itemId)
+  }
 
   const reduceMotion = useReducedMotion()
   const [openPicker, setOpenPicker] = useState<OpenPicker>(null)
@@ -272,49 +449,22 @@ export function TaskEditor({ task }: { task: Task }) {
           onChange={(event) => updateTask(task.id, { notes: event.target.value })}
           className="mb-1 min-h-0 resize-none overflow-hidden border-0 bg-transparent p-0 text-[16px] font-normal leading-6 text-muted outline-none placeholder:text-hint focus-visible:border-0 focus-visible:ring-0 md:text-[14px] md:leading-[22px]"
         />
-        {task.checklist.map((item) => (
-          <div key={item.id} className="group flex items-center">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center md:h-[22px] md:w-[18px]">
-              <Checkbox
-                checked={item.done}
-                aria-label={`检查项：${item.text.trim() || "未命名"}`}
-                onCheckedChange={(checked) =>
-                  updateChecklistItem(task.id, item.id, { done: checked === true })
-                }
+        <NoteLinks notes={task.notes} />
+        <DndContext sensors={checklistSensors} collisionDetection={closestCenter} onDragEnd={handleChecklistDragEnd}>
+          <SortableContext items={task.checklist.map((item) => item.id)} strategy={verticalListSortingStrategy}>
+            {task.checklist.map((item) => (
+              <SortableChecklistRow
+                key={item.id}
+                item={item}
+                taskId={task.id}
+                canMoveUp={task.checklist[0]?.id === item.id}
+                canMoveDown={task.checklist[task.checklist.length - 1]?.id === item.id}
+                onMove={moveChecklistItem}
+                onEnter={handleChecklistEnter}
               />
-            </span>
-            <input
-              data-checklist-input={item.id}
-              aria-label="检查项"
-              placeholder="检查项"
-              autoComplete="off"
-              value={item.text}
-              onChange={(event) =>
-                updateChecklistItem(task.id, item.id, { text: event.target.value })
-              }
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) return
-                if (event.key === "Enter") {
-                  event.preventDefault()
-                  handleChecklistEnter(item)
-                }
-              }}
-              className={cn(
-                "min-w-0 flex-1 border-0 bg-transparent p-0 text-[16px] font-normal leading-6 text-ink outline-none placeholder:text-hint md:text-[14px] md:leading-[22px]",
-                item.done && "text-muted line-through",
-              )}
-            />
-            <button
-              type="button"
-              aria-label="移除检查项"
-              title="移除检查项"
-              onClick={() => removeChecklistItem(task.id, item.id)}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-control outline-none hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:size-6 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-            >
-              <X className="size-[14px]" strokeWidth={1.8} />
-            </button>
-          </div>
-        ))}
+            ))}
+          </SortableContext>
+        </DndContext>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-0 md:mt-auto md:pt-1">

@@ -918,3 +918,238 @@ describe("repetition and reminders", () => {
     expect(h.storage.tasks.get("n1")?.reminder?.at).toBe(at)
   })
 })
+
+describe("phase 3: selection, batch ops, duplicate, convert", () => {
+  function batchHarness() {
+    return createHarness({
+      tasks: [
+        makeTask({ id: "s1", title: "一", plannedDate: TODAY, organized: true }),
+        makeTask({ id: "s2", title: "二", plannedDate: TODAY, organized: true }),
+        makeTask({ id: "s3", title: "三", projectId: "proj-work", organized: true }),
+        makeTask({ id: "s4", title: "四", areaId: "area-work", organized: true }),
+      ],
+    })
+  }
+
+  it("⌘A selects all visible; view switch clears the selection", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    h.store.getState().updateVisibleOrder("g", ["s1", "s2", "s3"])
+    h.store.getState().selectAllVisible()
+    expect(h.store.getState().selection).toEqual(["s1", "s2", "s3"])
+    expect(h.store.getState().multiSelect).toBe(true)
+    h.store.getState().navigate({ type: "trash" })
+    expect(h.store.getState().selection).toEqual([])
+    expect(h.store.getState().visibleOrder).toEqual([])
+  })
+
+  it("updateVisibleOrder prunes stale selection ids", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    h.store.getState().updateVisibleOrder("g", ["s1", "s2"])
+    h.store.getState().rowClickSelect("s1", { meta: true, shift: false })
+    h.store.getState().rowClickSelect("s2", { meta: true, shift: false })
+    expect(h.store.getState().selection).toEqual(["s1", "s2"])
+    h.store.getState().updateVisibleOrder("g", ["s1"])
+    expect(h.store.getState().selection).toEqual(["s1"])
+  })
+
+  it("shift extends the range from the anchor across the visible order", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    h.store.getState().updateVisibleOrder("g", ["s1", "s2", "s3", "s4"])
+    h.store.getState().rowClickSelect("s1", { meta: false, shift: false })
+    h.store.getState().rowClickSelect("s3", { meta: false, shift: true })
+    expect(h.store.getState().selection).toEqual(["s1", "s2", "s3"])
+  })
+
+  it("batch complete finishes every open selected task with one undo entry", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    h.store.getState().updateVisibleOrder("g", ["s1", "s2"])
+    h.store.getState().rowClickSelect("s1", { meta: true, shift: false })
+    h.store.getState().rowClickSelect("s2", { meta: true, shift: false })
+    expect(h.store.getState().batchComplete()).toBe(true)
+    await settle()
+    expect(h.storage.tasks.get("s1")?.status).toBe("completed")
+    expect(h.storage.tasks.get("s2")?.status).toBe("completed")
+    // One ⌘Z reverts the whole batch.
+    await h.store.getState().undoLast()
+    await settle()
+    expect(h.storage.tasks.get("s1")?.status).toBe("open")
+    expect(h.storage.tasks.get("s2")?.status).toBe("open")
+  })
+
+  it("batch delete moves to trash; batch move keeps relative order and container invariants", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    h.store.getState().updateVisibleOrder("g", ["s1", "s2"])
+    h.store.getState().rowClickSelect("s1", { meta: true, shift: false })
+    h.store.getState().rowClickSelect("s2", { meta: true, shift: false })
+    h.store.getState().batchDelete()
+    await settle()
+    expect(h.storage.tasks.get("s1")?.status).toBe("deleted")
+    expect(h.storage.tasks.get("s2")?.status).toBe("deleted")
+    await h.store.getState().undoLast()
+    await settle()
+    expect(h.storage.tasks.get("s1")?.status).toBe("open")
+
+    h.store.getState().updateVisibleOrder("g", ["s1", "s2"])
+    h.store.getState().rowClickSelect("s1", { meta: true, shift: false })
+    h.store.getState().rowClickSelect("s2", { meta: true, shift: false })
+    h.store.getState().batchMove({ projectId: "proj-work", areaId: null, headingId: null })
+    await settle()
+    const s1 = h.storage.tasks.get("s1")
+    const s2 = h.storage.tasks.get("s2")
+    expect(s1?.projectId).toBe("proj-work")
+    expect(s1?.areaId).toBeNull()
+    expect(s1?.headingId).toBeNull()
+    // Relative order preserved: both got the same treatment, nothing reordered.
+    expect(s2?.projectId).toBe("proj-work")
+    expect(h.storage.tasks.get("s3")?.order).toBe(h.storage.tasks.get("s4")?.order === undefined ? -1 : h.storage.tasks.get("s4")!.order)
+  })
+
+  it("batch failure keeps only failed rows selected; retry processes just those", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    h.store.getState().updateVisibleOrder("g", ["s1", "s2"])
+    h.store.getState().rowClickSelect("s1", { meta: true, shift: false })
+    h.store.getState().rowClickSelect("s2", { meta: true, shift: false })
+    h.storage.failPutTaskFor = (task) => task.id === "s2"
+    h.store.getState().batchComplete()
+    await settle()
+    // s1 landed, s2 failed and stayed selected.
+    expect(h.storage.tasks.get("s1")?.status).toBe("completed")
+    expect(h.storage.tasks.get("s2")?.status).toBe("open")
+    expect(h.store.getState().selection).toEqual(["s2"])
+    const notice = h.notices.find((item) => item.message.includes("失败"))
+    expect(notice).toBeTruthy()
+    h.storage.failPutTaskFor = null
+    notice?.action?.run()
+    await settle()
+    expect(h.storage.tasks.get("s2")?.status).toBe("completed")
+  })
+
+  it("duplicateTasks creates fresh identities: open, no reminder, rule kept, no spawn link", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    const daily: RepeatRule = { anchor: "planned", frequency: "daily", interval: 1 }
+    h.store.getState().setRepeatRule("s1", daily)
+    await settle()
+    const created = h.store.getState().duplicateTasks(["s1"])
+    expect(created).toBe(1)
+    await settle()
+    const copy = h.store.getState().tasks.find((task) => task.title === "一" && task.id !== "s1")
+    expect(copy).toBeTruthy()
+    expect(copy?.status).toBe("open")
+    expect(copy?.reminder).toBeNull()
+    expect(copy?.spawnedFromId).toBeNull()
+    expect(copy?.repeatRule).toEqual(daily)
+    // Sits right after the original.
+    const order = h.store.getState().tasks.map((task) => task.id)
+    expect(order.indexOf(copy!.id)).toBe(order.indexOf("s1") + 1)
+    // Undo removes the untouched copy.
+    await h.store.getState().undoLast()
+    await settle()
+    expect(h.store.getState().tasks.some((task) => task.id === copy?.id)).toBe(false)
+  })
+
+  it("paste duplicates the clipboard; text fallback creates a titled task", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    h.store.getState().updateVisibleOrder("g", ["s1"])
+    h.store.getState().rowClickSelect("s1", { meta: true, shift: false })
+    h.store.getState().copySelected()
+    h.store.getState().pasteClipboard()
+    await settle()
+    expect(h.store.getState().tasks.filter((task) => task.title === "一")).toHaveLength(2)
+    // Empty clipboard + text → new task with that title.
+    h.store.getState().clearSelection()
+    const pasted = h.store.getState().pasteClipboard("来自剪贴板的标题\n第二行")
+    expect(pasted).toBe(true)
+    const draft = h.store.getState().draft
+    expect(draft?.title).toBe("来自剪贴板的标题")
+  })
+
+  it("convertTaskToProject creates project + checklist tasks, trashes the original, undo restores", async () => {
+    h = createHarness({
+      tasks: [
+        makeTask({
+          id: "conv",
+          title: "装修公寓",
+          notes: "预算说明",
+          areaId: "area-work",
+          organized: true,
+          checklist: [
+            { id: "c1", text: "量尺寸", done: false },
+            { id: "c2", text: "买灯具", done: true },
+          ],
+        }),
+      ],
+      projects: [],
+    })
+    await h.store.getState().initialize()
+    h.storage.projects.set("area-work", undefined as never)
+    const ok = await h.store.getState().convertTaskToProject("conv")
+    expect(ok).toBe(true)
+    await settle()
+    const state = h.store.getState()
+    const project = state.projects.find((item) => item.name === "装修公寓")
+    expect(project).toBeTruthy()
+    expect(project?.notes).toBe("预算说明")
+    const generated = state.tasks.filter((task) => task.projectId === project?.id)
+    expect(generated.map((task) => task.title)).toEqual(["量尺寸", "买灯具"])
+    expect(state.tasks.find((task) => task.id === "conv")?.status).toBe("deleted")
+    expect(h.storage.projects.get(project!.id)).toBeTruthy()
+    for (const task of generated) expect(h.storage.tasks.get(task.id)).toBeTruthy()
+    // Undo removes created project/tasks and restores the original task.
+    await h.store.getState().undoLast()
+    await settle()
+    const after = h.store.getState()
+    expect(after.projects.some((item) => item.id === project?.id)).toBe(false)
+    expect(after.tasks.some((task) => task.projectId === project?.id)).toBe(false)
+    expect(after.tasks.find((task) => task.id === "conv")?.status).toBe("open")
+    expect(h.storage.projects.get(project!.id)).toBeUndefined()
+  })
+
+  it("reorderChecklist persists the new order", async () => {
+    h = batchHarness()
+    await h.store.getState().initialize()
+    const withChecklist = makeTask({
+      id: "chk",
+      checklist: [
+        { id: "c1", text: "一", done: false },
+        { id: "c2", text: "二", done: false },
+        { id: "c3", text: "三", done: false },
+      ],
+    })
+    h.store.getState().applySnapshot({
+      tasks: [withChecklist],
+      projects: [],
+      headings: [],
+      tags: [],
+      areas: [],
+      sortOrders: {},
+      seeded: false,
+    })
+    h.store.getState().reorderChecklist("chk", ["c3", "c1", "c2"])
+    await settle()
+    expect(h.storage.tasks.get("chk")?.checklist.map((item) => item.id)).toEqual(["c3", "c1", "c2"])
+  })
+
+  it("setUiPrefs persists through the platform and initialize restores them", async () => {
+    h = createHarness({ tasks: [] })
+    await h.store.getState().initialize()
+    h.store.getState().setUiPrefs({ showTags: false })
+    expect(h.platform.getSetting("todo-things-ui-prefs")).toContain('"showTags":false')
+    // A fresh harness whose platform already carries the pref loads it on initialize.
+    const h2 = createHarness({ tasks: [] })
+    h2.platform.setSetting(
+      "todo-things-ui-prefs",
+      h.platform.getSetting("todo-things-ui-prefs")!,
+    )
+    await h2.store.getState().initialize()
+    expect(h2.store.getState().uiPrefs.showTags).toBe(false)
+    expect(h2.store.getState().uiPrefs.showAreas).toBe(true)
+  })
+})

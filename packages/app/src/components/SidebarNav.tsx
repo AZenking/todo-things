@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChevronRight, Moon, Plus, Settings, Sun, Trash2 } from "lucide-react"
+import { ChevronRight, Moon, Plus, Settings, Sun } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +32,8 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const toggleTheme = useAppStore((state) => state.toggleTheme)
   const createProject = useAppStore((state) => state.createProject)
   const createArea = useAppStore((state) => state.createArea)
-  const confirmResetSample = useAppStore((state) => state.confirmResetSample)
+  const openSettings = useAppStore((state) => state.openSettings)
+  const uiPrefs = useAppStore((state) => state.uiPrefs)
   const platform = usePlatform()
   const storeApi = useAppStoreApi()
 
@@ -153,36 +154,18 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     )
   }
 
+  // Phase 3: the gear opens the full settings dialog (theme/sections/notifications/data/shortcuts).
   const settingsMenu = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="设置"
-          title="设置"
-          className="inline-flex size-11 items-center justify-center rounded-md text-muted outline-none hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:size-8"
-        >
-          <Settings className="size-[15px]" strokeWidth={1.8} />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="min-w-[176px]">
-        <DropdownMenuItem onSelect={() => go({ type: "trash" })}>
-          <Trash2 />
-          打开废纸篓
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={toggleTheme}>
-          {theme === "dark" ? <Sun /> : <Moon />}
-          {theme === "dark" ? "切换为浅色" : "切换为深色"}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="text-danger data-[highlighted]:bg-danger/10 data-[highlighted]:text-danger [&_svg]:text-danger"
-          onSelect={confirmResetSample}
-        >
-          重置示例数据…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <button
+      type="button"
+      aria-label="设置"
+      title="设置"
+      data-testid="settings-button"
+      onClick={() => openSettings()}
+      className="inline-flex size-11 items-center justify-center rounded-md text-muted outline-none hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:size-8"
+    >
+      <Settings className="size-[15px]" strokeWidth={1.8} />
+    </button>
   )
 
   const newListMenu = (
@@ -276,14 +259,15 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         </div>
 
         <div className="flex flex-col">
-          {areas.map((area) =>
-            renderAreaRow(
-              area.id,
-              area.name.trim(),
-              view.type === "area" && view.areaId === area.id,
-              collapsedAreas[area.id] ?? false,
-            ),
-          )}
+          {uiPrefs.showAreas &&
+            areas.map((area) =>
+              renderAreaRow(
+                area.id,
+                area.name.trim(),
+                view.type === "area" && view.areaId === area.id,
+                collapsedAreas[area.id] ?? false,
+              ),
+            )}
           {standaloneProjects.map((project) =>
             renderProjectRow(
               project.id,
@@ -294,7 +278,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
           )}
         </div>
 
-        {tags.length > 0 && (
+        {uiPrefs.showTags && tags.length > 0 && (
           <div className="mt-4 flex flex-col" data-testid="sidebar-tags">
             <div className="mb-1 px-2 text-[12px] font-semibold uppercase tracking-wide text-hint">
               标签

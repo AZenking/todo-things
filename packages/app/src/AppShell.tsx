@@ -6,6 +6,9 @@ import { BottomDock } from "@/components/BottomDock"
 import { MobileToolbar } from "@/components/MobileToolbar"
 import { SidebarNav } from "@/components/SidebarNav"
 import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog"
+import { ConvertDialog } from "@/components/dialogs/ConvertDialog"
+import { SettingsDialog } from "@/components/dialogs/SettingsDialog"
+import { SelectionBar } from "@/components/SelectionBar"
 import { HeadingDialog } from "@/components/dialogs/HeadingDialog"
 import { MobileNavDialog } from "@/components/dialogs/MobileNavDialog"
 import { MoveDialog } from "@/components/dialogs/MoveDialog"
@@ -70,6 +73,13 @@ function CurrentView({ view }: { view: View }) {
     case "tag":
       return <TagView tagId={view.tagId} />
   }
+}
+
+/** Local open state for the settings dialog, driven by the store flag. */
+function SettingsDialogBridge() {
+  const open = useAppStore((state) => state.settingsOpen)
+  const closeSettings = useAppStore((state) => state.closeSettings)
+  return <SettingsDialog open={open} onOpenChange={(next) => (next ? undefined : closeSettings())} />
 }
 
 function DatabaseRecovery({ message }: { message: string }) {
@@ -218,16 +228,84 @@ export function AppShell() {
         if (state.editingId) {
           event.preventDefault()
           state.closeEditor()
+          return
+        }
+        if (state.selection.length > 0 || state.multiSelect) {
+          event.preventDefault()
+          state.clearSelection()
         }
         return
       }
 
       const modifier = event.metaKey || event.ctrlKey
-      if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k") {
+      if (
+        modifier &&
+        !event.shiftKey &&
+        !event.altKey &&
+        (event.key.toLowerCase() === "k" || event.key.toLowerCase() === "f")
+      ) {
         if (isTyping || layerOpen) return
         event.preventDefault()
         state.openSearch()
         return
+      }
+
+      // ⌘A selects every visible task of the current view (list context only).
+      if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "a") {
+        if (isTyping || layerOpen) return
+        if (state.visibleOrder.length === 0) return
+        event.preventDefault()
+        state.selectAllVisible()
+        return
+      }
+
+      // ⌘C/⌘V: internal task clipboard; ⌘V falls back to pasting text as a title.
+      if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "c") {
+        if (isTyping || layerOpen || state.selection.length === 0) return
+        event.preventDefault()
+        state.copySelected()
+        return
+      }
+      if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") {
+        if (isTyping || layerOpen) return
+        event.preventDefault()
+        if (state.clipboardTaskIds.length > 0) {
+          state.pasteClipboard()
+          return
+        }
+        void navigator.clipboard
+          ?.readText()
+          .then((text) => {
+            storeApi.getState().pasteClipboard(text)
+          })
+          .catch(() => {
+            // Clipboard read denied: nothing to paste.
+          })
+        return
+      }
+
+      // Selection-level keys: Enter opens, Space completes, ⌘Enter completes,
+      // Delete/Backspace moves to trash (PRD R04 §5).
+      if (state.selection.length > 0 && !isTyping && !layerOpen) {
+        if (event.key === "Enter") {
+          event.preventDefault()
+          if (event.metaKey || event.ctrlKey) {
+            state.batchComplete()
+          } else {
+            state.openEditor(state.selection[0]!)
+          }
+          return
+        }
+        if (event.key === " ") {
+          event.preventDefault()
+          state.batchComplete()
+          return
+        }
+        if (event.key === "Delete" || event.key === "Backspace") {
+          event.preventDefault()
+          state.batchDelete()
+          return
+        }
       }
 
       if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z") {
@@ -303,7 +381,10 @@ export function AppShell() {
         <HeadingDialog />
         <SearchDialog />
         <TagManagerDialog />
+        <ConvertDialog />
+        <SettingsDialogBridge />
         <MobileNavDialog />
+        <SelectionBar />
       </div>
     </TooltipProvider>
   )

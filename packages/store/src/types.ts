@@ -25,6 +25,8 @@ export interface NewTaskOptions {
   areaId?: string | null
   headingId?: string | null
   evening?: boolean
+  /** Pre-fills the draft title (⌘V text fallback). */
+  title?: string
 }
 
 export interface AppNotice {
@@ -74,7 +76,7 @@ export interface AppStoreState {
   expandedAnytime: Record<string, boolean>
   theme: Theme
   undoStack: UndoEntry[]
-  moveDialogTaskId: string | null
+  moveDialogTaskIds: string[]
   /** Tag manager dialog (rename/color/delete/create). */
   tagManagerOpen: boolean
   headingDialog: HeadingDialogState | null
@@ -82,6 +84,31 @@ export interface AppStoreState {
   searchOpen: boolean
   mobileNavOpen: boolean
   focusProjectTitleId: string | null
+  /** Multi-selection (PRD R04): ordered task ids currently selected. */
+  selection: string[]
+  /** First clicked row of the current selection; Shift extends from here. */
+  selectionAnchorId: string | null
+  /** Mobile multi-select mode: row taps toggle selection instead of opening. */
+  multiSelect: boolean
+  /** Ordered visible task ids of the current view (registry for ⌘A and ↑/↓). */
+  visibleOrder: string[]
+  /** Per-group registry feeding `visibleOrder` (views render several TaskLists). */
+  visibleOrderMap: Record<string, string[]>
+  /** Internal copy buffer (⌘C duplicates selected tasks; ⌘V pastes them). */
+  clipboardTaskIds: string[]
+  /** Device-local UI prefs (sidebar sections), persisted via the platform. */
+  uiPrefs: UiPrefs
+  /** Session search history, most recent first. */
+  recentSearches: string[]
+  /** Task→project conversion preview dialog. */
+  convertDialogTaskId: string | null
+  /** Settings dialog. */
+  settingsOpen: boolean
+}
+
+export interface UiPrefs {
+  showTags: boolean
+  showAreas: boolean
 }
 
 export interface AppStoreActions {
@@ -148,7 +175,6 @@ export interface AppStoreActions {
   setTagColor: (id: string, color: string | null) => Promise<void>
   /** Deletes a tag and strips every reference from tasks, projects and areas atomically. */
   deleteTag: (id: string) => Promise<void>
-  openMoveDialog: (taskId: string) => void
   closeMoveDialog: () => void
   openTagManager: () => void
   closeTagManager: () => void
@@ -156,6 +182,53 @@ export interface AppStoreActions {
   closeHeadingDialog: () => void
   openSearch: () => void
   closeSearch: () => void
+  pushRecentSearch: (query: string) => void
+  /**
+   * Registers one rendered task group's visible order (selection/keyboard anchor).
+   * Groups unregister when they send an empty list.
+   */
+  updateVisibleOrder: (groupKey: string, ids: string[]) => void
+  /**
+   * Row click with modifiers: plain click opens (or, in multi-select mode, toggles);
+   * meta toggles the row; shift selects the range from the anchor.
+   */
+  rowClickSelect: (id: string, modifiers: { meta: boolean; shift: boolean }) => void
+  /** Enters/leaves mobile multi-select mode (leaving clears the selection). */
+  setMultiSelect: (on: boolean) => void
+  /** Selects every currently visible task. */
+  selectAllVisible: () => void
+  clearSelection: () => void
+  batchComplete: () => boolean
+  batchCancel: () => boolean
+  batchDelete: () => boolean
+  /**
+   * Batch move: exactly one of projectId/areaId is the target, headingId optional.
+   * Ids default to the current selection; the move dialog passes its captured ids so
+   * the op is immune to selection changes made while the dialog is open.
+   */
+  batchMove: (target: { projectId: string | null; areaId: string | null; headingId: string | null }, ids?: string[]) => boolean
+  batchSchedule: (choice: PlannedChoice, date?: string) => boolean
+  batchAddTag: (tagId: string) => boolean
+  /** Duplicates the given tasks right after each original; resolves the count created. */
+  duplicateTasks: (ids: string[]) => number
+  /** ⌘C: remembers selected task ids in the internal clipboard. */
+  copySelected: () => void
+  /**
+   * ⌘V: pastes internal clipboard tasks. Falls back to a new task titled with the
+   * clipboard text's first line when the internal buffer is empty (documented
+   * convenience; not a cross-app task format).
+   */
+  pasteClipboard: (text?: string) => boolean
+  openMoveDialog: (taskIds: string | string[]) => void
+  /** Opens the task→project conversion preview. */
+  openConvertDialog: (taskId: string) => void
+  closeConvertDialog: () => void
+  openSettings: () => void
+  closeSettings: () => void
+  convertTaskToProject: (taskId: string) => Promise<boolean>
+  /** Persists checklist order (drag or keyboard) in the checklist array. */
+  reorderChecklist: (taskId: string, itemIds: string[]) => void
+  setUiPrefs: (patch: Partial<UiPrefs>) => void
   setMobileNavOpen: (open: boolean) => void
   /** Commits an open draft, flushes pending writes, and resolves true when all data is persisted. */
   flushForExit: () => Promise<boolean>

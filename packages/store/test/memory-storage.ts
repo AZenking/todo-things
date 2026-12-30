@@ -15,6 +15,8 @@ export class MemoryStorage implements TodoStorage {
 
   failLoad: Error | null = null
   failPutTask: Error | null = null
+  /** Per-id failure hook: return true to fail that task's put. */
+  failPutTaskFor: ((task: { id: string }) => boolean) | null = null
   failDeleteTasks: Error | null = null
   failSeed: Error | null = null
   failProject: Error | null = null
@@ -54,6 +56,7 @@ export class MemoryStorage implements TodoStorage {
     const tx: StorageTransaction = {
       putTask: async (task) => {
         if (this.putGate) await this.putGate
+        if (this.failPutTaskFor?.(task)) throw new Error(`injected failure for ${task.id}`)
         if (this.failPutTask) throw this.failPutTask
         this.putLog.push({ id: task.id, title: task.title })
         this.tasks.set(task.id, clone(task))
@@ -174,6 +177,13 @@ export class TestPlatform implements PlatformCapabilities {
   private timers = new Map<number, () => void>()
   private nextTimerId = 1
   reminders: ReminderScheduler | null = new FakeReminderScheduler()
+  private settings = new Map<string, string>()
+  getSetting(key: string): string | null {
+    return this.settings.get(key) ?? null
+  }
+  setSetting(key: string, value: string): void {
+    this.settings.set(key, value)
+  }
 
   constructor(kind: "web" | "desktop" = "web") {
     this.kind = kind

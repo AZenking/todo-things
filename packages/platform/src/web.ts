@@ -126,6 +126,20 @@ export function createWebPlatform(options: PlatformOptions = {}): PlatformCapabi
       if (win) win.clearTimeout(handle)
       else clearTimeout(handle)
     },
+    getSetting(key) {
+      try {
+        return storage?.getItem(key) ?? null
+      } catch {
+        return null
+      }
+    },
+    setSetting(key, value) {
+      try {
+        storage?.setItem(key, value)
+      } catch {
+        // A failed pref write is cosmetic only.
+      }
+    },
     reminders: createTimerReminderScheduler({
       storage,
       window: win,

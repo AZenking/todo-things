@@ -206,7 +206,7 @@ export function createEditingActions(
       const now = ctx.deps.now()
       const draft: Task = {
         id: ctx.deps.newId(),
-        title: "",
+        title: options.title ?? "",
         notes: "",
         checklist: [],
         tagIds: [],

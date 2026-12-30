@@ -53,4 +53,7 @@ export interface PlatformCapabilities {
   clearTimeout(handle: number): void
   /** Reminder scheduling; null when the shell has no capability. */
   reminders: ReminderScheduler | null
+  /** Device-local key/value settings (theme, UI prefs). Returns null when unset. */
+  getSetting(key: string): string | null
+  setSetting(key: string, value: string): void
 }

@@ -1,4 +1,4 @@
-import { Ellipsis, Folder, RotateCcw, Trash2, X } from "lucide-react"
+import { CheckSquare, Copy, CornerUpLeft, Ellipsis, Folder, RotateCcw, Trash2, X } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,6 +20,10 @@ export function TaskMoreMenu({
   align?: "start" | "center" | "end"
 }) {
   const openMoveDialog = useAppStore((state) => state.openMoveDialog)
+  const openConvertDialog = useAppStore((state) => state.openConvertDialog)
+  const duplicateTasks = useAppStore((state) => state.duplicateTasks)
+  const setMultiSelect = useAppStore((state) => state.setMultiSelect)
+  const rowClickSelect = useAppStore((state) => state.rowClickSelect)
   const cancelTask = useAppStore((state) => state.cancelTask)
   const deleteTask = useAppStore((state) => state.deleteTask)
   const restoreTask = useAppStore((state) => state.restoreTask)
@@ -46,6 +50,26 @@ export function TaskMoreMenu({
             <DropdownMenuItem onSelect={() => openMoveDialog(task.id)}>
               <Folder />
               移动到…
+            </DropdownMenuItem>
+            {task.checklist.length > 0 && (
+              <DropdownMenuItem onSelect={() => openConvertDialog(task.id)}>
+                <CornerUpLeft />
+                转换为项目…
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => duplicateTasks([task.id])}>
+              <Copy />
+              创建副本
+            </DropdownMenuItem>
+            {/* Mobile multi-select entry (INTERACTION §5: 手机从更多菜单进入多选). */}
+            <DropdownMenuItem
+              onSelect={() => {
+                setMultiSelect(true)
+                rowClickSelect(task.id, { meta: true, shift: false })
+              }}
+            >
+              <CheckSquare />
+              多选
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => cancelTask(task.id)}>
               <X />
