@@ -1,7 +1,7 @@
 import { clone, type Area, type Heading, type Project, type SeedData, type SortOrders, type Tag, type Task } from "@todo-things/core"
 import type { StorageSnapshot, StorageTransaction, TodoStorage } from "@todo-things/storage"
 import type { Theme } from "@todo-things/core"
-import type { PlatformCapabilities } from "@todo-things/platform"
+import type { PlatformCapabilities, ReminderPermission, ReminderScheduleItem, ReminderScheduler } from "@todo-things/platform"
 
 export class MemoryStorage implements TodoStorage {
   readonly kind = "memory"
@@ -133,6 +133,39 @@ export class MemoryStorage implements TodoStorage {
   }
 }
 
+export class FakeReminderScheduler implements ReminderScheduler {
+  readonly kind = "fake"
+  presented: ReminderScheduleItem[] = []
+  synced: ReminderScheduleItem[][] = []
+  permissionResult: ReminderPermission | "prompt" = "granted"
+  failSync: Error | null = null
+
+  canNotify(): boolean {
+    return true
+  }
+
+  permission(): ReminderPermission | "prompt" {
+    return this.permissionResult
+  }
+
+  async requestPermission(): Promise<ReminderPermission> {
+    return this.permissionResult === "prompt" ? "granted" : this.permissionResult
+  }
+
+  sync(items: ReminderScheduleItem[]): void {
+    if (this.failSync) throw this.failSync
+    this.synced.push(items)
+  }
+
+  private fired = new Set<string>()
+  firedKeys(): string[] {
+    return [...this.fired]
+  }
+  markFired(key: string): void {
+    this.fired.add(key)
+  }
+}
+
 export class TestPlatform implements PlatformCapabilities {
   readonly kind: "web" | "desktop"
   readonly isDesktop: boolean
@@ -140,6 +173,7 @@ export class TestPlatform implements PlatformCapabilities {
   appliedThemes: Theme[] = []
   private timers = new Map<number, () => void>()
   private nextTimerId = 1
+  reminders: ReminderScheduler | null = new FakeReminderScheduler()
 
   constructor(kind: "web" | "desktop" = "web") {
     this.kind = kind

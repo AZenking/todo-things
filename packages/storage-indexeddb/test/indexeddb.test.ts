@@ -56,7 +56,7 @@ describe("IndexedDB storage specifics", () => {
       "tags",
       "tasks",
     ])
-    expect(db.verno).toBe(2)
+    expect(db.verno).toBe(3)
   })
 
   it("reads existing v1 data including seeded and sortOrders metadata rows", async () => {
@@ -150,6 +150,10 @@ describe("IndexedDB storage specifics", () => {
           projectId: null,
           areaId: null,
           headingId: null,
+          repeatRule: null,
+          repeatOriginId: null,
+          spawnedFromId: null,
+          reminder: null,
           plannedDate: null,
           deadlineDate: null,
           evening: false,

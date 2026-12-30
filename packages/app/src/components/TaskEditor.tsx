@@ -7,11 +7,13 @@ import {
 } from "react"
 import { motion, useReducedMotion } from "motion/react"
 import {
+  AlarmClock,
   CalendarDays,
   Check,
   Flag,
   Folder,
   ListChecks,
+  Repeat as RepeatIcon,
   Tag as TagIcon,
   X,
 } from "lucide-react"
@@ -20,14 +22,22 @@ import { Textarea } from "@todo-things/ui"
 import { TaskMoreMenu } from "@/components/TaskMoreMenu"
 import { DeadlinePicker } from "@/components/pickers/DeadlinePicker"
 import { PlannedDatePicker } from "@/components/pickers/PlannedDatePicker"
+import { ReminderPicker } from "@/components/pickers/ReminderPicker"
+import { RepeatPicker } from "@/components/pickers/RepeatPicker"
 import { TagPicker } from "@/components/pickers/TagPicker"
-import { deadlineInfo, plannedDateLabel } from "@todo-things/core"
+import {
+  deadlineInfo,
+  describeRepeatRule,
+  formatReminderTime,
+  plannedDateLabel,
+  reminderDueState,
+} from "@todo-things/core"
 import type { ChecklistItem, Tag, Task } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
 import { projectPath } from "@todo-things/core"
 import { useAppStore, useAppStoreApi } from "@/store"
 
-type OpenPicker = "planned" | "tag" | "deadline" | null
+type OpenPicker = "planned" | "tag" | "deadline" | "repeat" | "reminder" | null
 
 export function TaskEditor({ task }: { task: Task }) {
   const projects = useAppStore((state) => state.projects)
@@ -95,7 +105,18 @@ export function TaskEditor({ task }: { task: Task }) {
   const taskTags = task.tagIds
     .map((id) => tags.find((tag) => tag.id === id))
     .filter((tag): tag is Tag => !!tag)
-  const hasValues = !!projectLabel || !!plannedLabel || taskTags.length > 0 || !!due
+  const todayTimestamp = Date.now()
+  const repeatText = task.repeatRule ? describeRepeatRule(task.repeatRule) : null
+  const reminderText = task.reminder ? formatReminderTime(task.reminder.at) : null
+  const reminderOverdue =
+    task.reminder !== null && reminderDueState(task.reminder.at, todayTimestamp) !== "upcoming"
+  const hasValues =
+    !!projectLabel ||
+    !!plannedLabel ||
+    taskTags.length > 0 ||
+    !!due ||
+    !!repeatText ||
+    !!reminderText
 
   const valueButtonClass =
     "inline-flex h-11 max-w-full items-center gap-1 rounded-md px-1.5 text-left text-[13px] font-normal leading-5 text-accent outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:h-8"
@@ -152,6 +173,31 @@ export function TaskEditor({ task }: { task: Task }) {
       className={toolButtonClass(!!due)}
     >
       <Flag className="size-[17px]" strokeWidth={1.5} />
+    </button>
+  )
+  const repeatTrigger = (
+    <button
+      type="button"
+      aria-label="重复"
+      title="重复"
+      data-testid="editor-repeat"
+      className={toolButtonClass(!!task.repeatRule)}
+    >
+      <RepeatIcon className="size-[17px]" strokeWidth={1.5} />
+    </button>
+  )
+  const reminderTrigger = (
+    <button
+      type="button"
+      aria-label="提醒"
+      title="提醒"
+      data-testid="editor-reminder"
+      className={cn(
+        toolButtonClass(!!task.reminder),
+        reminderOverdue && "text-danger",
+      )}
+    >
+      <AlarmClock className="size-[17px]" strokeWidth={1.5} />
     </button>
   )
   const plannedValueClass = cn(valueButtonClass)
@@ -325,6 +371,32 @@ export function TaskEditor({ task }: { task: Task }) {
                 <span>{due.text}</span>
               </button>
             )}
+            {repeatText && (
+              <button
+                type="button"
+                aria-label="编辑重复"
+                title="重复"
+                data-testid="editor-repeat-value"
+                className={valueButtonClass}
+                onClick={() => setOpenPicker("repeat")}
+              >
+                <RepeatIcon className="size-3.5 shrink-0" strokeWidth={1.7} />
+                <span>{repeatText}</span>
+              </button>
+            )}
+            {reminderText && (
+              <button
+                type="button"
+                aria-label="编辑提醒"
+                title="提醒"
+                data-testid="editor-reminder-value"
+                className={cn(valueButtonClass, reminderOverdue && "text-danger")}
+                onClick={() => setOpenPicker("reminder")}
+              >
+                <AlarmClock className="size-3.5 shrink-0" strokeWidth={1.7} />
+                <span>{reminderText}</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -358,6 +430,18 @@ export function TaskEditor({ task }: { task: Task }) {
             open={openPicker === "deadline"}
             onOpenChange={(open) => setOpenPicker(open ? "deadline" : null)}
             trigger={deadlineTrigger}
+          />
+          <RepeatPicker
+            task={task}
+            open={openPicker === "repeat"}
+            onOpenChange={(open) => setOpenPicker(open ? "repeat" : null)}
+            trigger={repeatTrigger}
+          />
+          <ReminderPicker
+            task={task}
+            open={openPicker === "reminder"}
+            onOpenChange={(open) => setOpenPicker(open ? "reminder" : null)}
+            trigger={reminderTrigger}
           />
           <button
             type="button"

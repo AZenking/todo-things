@@ -3,12 +3,13 @@ import {
   clone,
   createSeedData,
   type Project,
+  type RepeatRule,
   type SeedData,
   type Task,
 } from "@todo-things/core"
 import { createAppStore } from "../src"
 import type { AppNotice, AppStoreApi } from "../src"
-import { MemoryStorage, TestPlatform, deferred, settle } from "./memory-storage"
+import { FakeReminderScheduler, MemoryStorage, TestPlatform, deferred, settle } from "./memory-storage"
 
 const TODAY = "2024-03-10"
 const NOW = new Date(2024, 2, 10, 9, 0, 0).getTime()
@@ -27,6 +28,10 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     projectId: null,
     areaId: null,
     headingId: null,
+    repeatRule: null,
+    repeatOriginId: null,
+    spawnedFromId: null,
+    reminder: null,
     plannedDate: null,
     deadlineDate: null,
     evening: false,
@@ -55,6 +60,7 @@ function createHarness(options: {
   tasks?: Task[]
   projects?: Project[]
   tags?: { id: string; name: string; color?: string; order?: number }[]
+  now?: () => number
   areas?: {
     id: string
     name: string
@@ -81,7 +87,7 @@ function createHarness(options: {
     storage,
     platform,
     notify: (notice) => notices.push(notice),
-    now: () => NOW,
+    now: options.now ?? (() => NOW),
     today: () => TODAY,
     newId: () => `new-${++idCounter}`,
     seed: () => clone(seed),
@@ -381,7 +387,7 @@ describe("backup export and import", () => {
     expect(saved.filename).toMatch(/^todo-things-backup-\d{8}-\d{6}\.json$/)
     const file = JSON.parse(saved.content)
     expect(file.format).toBe("todo-things-backup")
-    expect(file.version).toBe(2)
+    expect(file.version).toBe(3)
     expect(file.data.tasks).toHaveLength(1)
     expect(file.data.areas).toEqual([])
     expect(file.data.seeded).toBe(true)
@@ -715,5 +721,200 @@ describe("areas, tags and containers", () => {
     await h.store.getState().initialize()
     expect(h.store.getState().areas.map((area) => area.id)).toEqual(["area-work"])
     expect(h.storage.areas.get("area-work")?.tagIds).toEqual(["tag-work"])
+  })
+})
+
+describe("repetition and reminders", () => {
+  const daily: RepeatRule = { anchor: "planned", frequency: "daily", interval: 1 }
+
+  function scheduler(): FakeReminderScheduler {
+    return h.platform.reminders as FakeReminderScheduler
+  }
+
+  it("sets and clears a repeat rule and a reminder", async () => {
+    h = createHarness({ tasks: [makeTask({ id: "t1", title: "重复任务", plannedDate: TODAY, organized: true })] })
+    await h.store.getState().initialize()
+    expect(h.store.getState().setRepeatRule("t1", daily)).toBe(true)
+    await settle()
+    expect(h.storage.tasks.get("t1")?.repeatRule).toEqual(daily)
+    expect(h.store.getState().setRepeatRule("t1", null)).toBe(true)
+    await settle()
+    expect(h.storage.tasks.get("t1")?.repeatRule).toBeNull()
+
+    const at = Date.now() + 60_000
+    h.store.getState().setReminder("t1", at)
+    await settle()
+    const reminder = h.storage.tasks.get("t1")?.reminder
+    expect(reminder?.at).toBe(at)
+    expect(reminder?.timeZone.length).toBeGreaterThan(0)
+    h.store.getState().setReminder("t1", null)
+    await settle()
+    expect(h.storage.tasks.get("t1")?.reminder).toBeNull()
+  })
+
+  it("completing a planned-anchor repeat spawns the next instance exactly once", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "a1", title: "每日任务", plannedDate: TODAY, organized: true, repeatRule: daily, repeatOriginId: "a1" })],
+    })
+    await h.store.getState().initialize()
+    h.store.getState().completeTask("a1")
+    await settle()
+    const state = h.store.getState()
+    const spawned = state.tasks.find((task) => task.spawnedFromId === "a1")
+    expect(spawned?.plannedDate).toBe("2024-03-11")
+    expect(spawned?.repeatOriginId).toBe("a1")
+    expect(spawned?.status).toBe("open")
+    expect(h.storage.tasks.has(spawned!.id)).toBe(true)
+    // Completing again is a no-op (already completed), and no duplicate instance exists.
+    h.store.getState().completeTask("a1")
+    await settle()
+    expect(h.store.getState().tasks.filter((task) => task.repeatOriginId === "a1" && task.status === "open")).toHaveLength(1)
+  })
+
+  it("completion-anchored repeats spawn from the actual completion date", async () => {
+    const completionRule: RepeatRule = { anchor: "completion", frequency: "daily", interval: 3 }
+    h = createHarness({
+      tasks: [makeTask({ id: "c1", title: "完成后重复", plannedDate: "2024-03-01", organized: true, repeatRule: completionRule, repeatOriginId: "c1" })],
+    })
+    await h.store.getState().initialize()
+    h.store.getState().completeTask("c1")
+    await settle()
+    const spawned = h.store.getState().tasks.find((task) => task.spawnedFromId === "c1")
+    expect(spawned?.plannedDate).toBe("2024-03-13") // completion 2024-03-10 + 3 days
+  })
+
+  it("canceling a repeating instance spawns the next one and clears its reminder", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "x1", title: "取消重复", plannedDate: TODAY, organized: true, repeatRule: daily, repeatOriginId: "x1", reminder: { at: 1, timeZone: "UTC" } })],
+    })
+    await h.store.getState().initialize()
+    h.store.getState().cancelTask("x1")
+    await settle()
+    expect(h.storage.tasks.get("x1")?.reminder).toBeNull()
+    expect(h.store.getState().tasks.find((task) => task.spawnedFromId === "x1")?.plannedDate).toBe("2024-03-11")
+  })
+
+  it("undo of a completion removes the untouched spawned instance", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "u1", title: "撤销重复", plannedDate: TODAY, organized: true, repeatRule: daily, repeatOriginId: "u1" })],
+    })
+    await h.store.getState().initialize()
+    h.store.getState().completeTask("u1")
+    await settle()
+    const spawnedId = h.store.getState().tasks.find((task) => task.spawnedFromId === "u1")!.id
+    await h.store.getState().undoLast()
+    await settle()
+    const state = h.store.getState()
+    expect(state.tasks.some((task) => task.id === spawnedId)).toBe(false)
+    expect(state.tasks.find((task) => task.id === "u1")?.status).toBe("open")
+    expect(h.storage.tasks.has(spawnedId)).toBe(false)
+  })
+
+  it("undo keeps a spawned instance the user already edited", async () => {
+    // A ticking clock lets the untouched guard (updatedAt === createdAt) tell edits apart.
+    let tick = NOW
+    h = createHarness({
+      tasks: [makeTask({ id: "e1", title: "编辑后不删", plannedDate: TODAY, organized: true, repeatRule: daily, repeatOriginId: "e1" })],
+      now: () => (tick += 1000),
+    })
+    await h.store.getState().initialize()
+    h.store.getState().completeTask("e1")
+    await settle()
+    const spawnedId = h.store.getState().tasks.find((task) => task.spawnedFromId === "e1")!.id
+    h.store.getState().updateTask(spawnedId, { title: "用户改过" })
+    await settle()
+    await h.store.getState().undoLast()
+    await settle()
+    expect(h.store.getState().tasks.find((task) => task.id === spawnedId)?.title).toBe("用户改过")
+  })
+
+  it("reopening a completed repeat instance removes the spawned instance", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "p1", title: "重开清理", plannedDate: TODAY, organized: true, repeatRule: daily, repeatOriginId: "p1" })],
+    })
+    await h.store.getState().initialize()
+    h.store.getState().completeTask("p1")
+    await settle()
+    const spawnedId = h.store.getState().tasks.find((task) => task.spawnedFromId === "p1")!.id
+    h.store.getState().restoreTask("p1")
+    await settle()
+    expect(h.store.getState().tasks.some((task) => task.id === spawnedId)).toBe(false)
+    expect(h.storage.tasks.has(spawnedId)).toBe(false)
+  })
+
+  it("syncs future reminders into the platform scheduler and cancels removed ones", async () => {
+    h = createHarness({ tasks: [makeTask({ id: "s1", title: "提醒任务" })] })
+    await h.store.getState().initialize()
+    const at = Date.now() + 3_600_000
+    h.store.getState().setReminder("s1", at)
+    await settle()
+    expect(scheduler().synced.at(-1)?.map((item) => item.key)).toEqual([`s1:${at}`])
+    h.store.getState().setReminder("s1", null)
+    await settle()
+    expect(scheduler().synced.at(-1)).toEqual([])
+  })
+
+  it("notifies due reminders once and does not refire after reload", async () => {
+    const dueAt = Date.parse("2024-03-10T08:00:00") - 60_000 // NOW is 09:00 local
+    h = createHarness({ tasks: [makeTask({ id: "d1", title: "到期提醒", reminder: { at: dueAt, timeZone: "UTC" } })] })
+    await h.store.getState().initialize()
+    // initialize() already ran the catch-up; the reminder fired exactly once.
+    await settle()
+    expect(h.notices.filter((notice) => notice.message.startsWith("提醒："))).toHaveLength(1)
+    expect(scheduler().firedKeys()).toEqual([`d1:${dueAt}`])
+    // A second pass (interval tick) does not repeat the notice.
+    h.store.getState().checkDueReminders()
+    expect(h.notices.filter((notice) => notice.message.startsWith("提醒："))).toHaveLength(1)
+  })
+
+  it("snoozing a due reminder only moves the reminder", async () => {
+    const dueAt = Date.now() - 60_000
+    h = createHarness({ tasks: [makeTask({ id: "z1", title: "延后", reminder: { at: dueAt, timeZone: "UTC" } })] })
+    await h.store.getState().initialize()
+    await settle()
+    h.store.getState().setReminder("z1", dueAt + 600_000)
+    await settle()
+    const task = h.store.getState().tasks.find((item) => item.id === "z1")!
+    expect(task.reminder?.at).toBe(dueAt + 600_000)
+    expect(task.plannedDate).toBeNull()
+    expect(task.deadlineDate).toBeNull()
+  })
+
+  it("deleting a repeating open instance stops the reminder without spawning", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "del1", title: "删除不生成", plannedDate: TODAY, organized: true, repeatRule: daily, repeatOriginId: "del1", reminder: { at: 5, timeZone: "UTC" } })],
+    })
+    await h.store.getState().initialize()
+    h.store.getState().deleteTask("del1")
+    await settle()
+    expect(h.storage.tasks.get("del1")?.reminder).toBeNull()
+    expect(h.store.getState().tasks.filter((task) => task.spawnedFromId === "del1")).toHaveLength(0)
+  })
+
+  it("reports a spawn write failure and retries from the notice", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "f1", title: "写失败", plannedDate: TODAY, organized: true, repeatRule: daily, repeatOriginId: "f1" })],
+    })
+    await h.store.getState().initialize()
+    h.storage.failPutTask = new Error("disk failure")
+    h.store.getState().completeTask("f1")
+    await settle()
+    expect(h.store.getState().tasks.filter((task) => task.spawnedFromId === "f1")).toHaveLength(0)
+    const spawnNotice = h.notices.find((notice) => notice.message.includes("生成下一重复实例失败"))
+    expect(spawnNotice).toBeTruthy()
+    h.storage.failPutTask = null
+    spawnNotice?.action?.run()
+    await settle()
+    expect(h.store.getState().tasks.filter((task) => task.spawnedFromId === "f1")).toHaveLength(1)
+  })
+
+  it("keeps task management working when notifications are denied or unsupported", async () => {
+    h = createHarness({ tasks: [makeTask({ id: "n1", title: "拒绝权限" })] })
+    await h.store.getState().initialize()
+    scheduler().permissionResult = "denied"
+    const at = Date.now() + 60_000
+    h.store.getState().setReminder("n1", at)
+    await settle()
+    expect(h.storage.tasks.get("n1")?.reminder?.at).toBe(at)
   })
 })

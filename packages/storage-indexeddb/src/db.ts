@@ -53,5 +53,24 @@ export class TodoThingsDB extends Dexie {
           if (project.tagIds === undefined) project.tagIds = []
         })
       })
+    // Version 3 adds repetition/reminder fields. They carry no indexes, so the upgrade
+    // only normalizes rows written by older versions (schemaless in Dexie).
+    this.version(3)
+      .stores({
+        tasks: "id, status, projectId, headingId, plannedDate, deadlineDate",
+        projects: "id, order",
+        headings: "id, projectId, order",
+        tags: "id",
+        areas: "id, order",
+        meta: "key",
+      })
+      .upgrade(async (tx: Transaction) => {
+        await tx.table("tasks").toCollection().modify((task: Record<string, unknown>) => {
+          if (task.repeatRule === undefined) task.repeatRule = null
+          if (task.repeatOriginId === undefined) task.repeatOriginId = null
+          if (task.spawnedFromId === undefined) task.spawnedFromId = null
+          if (task.reminder === undefined) task.reminder = null
+        })
+      })
   }
 }

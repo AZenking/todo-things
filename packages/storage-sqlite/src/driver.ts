@@ -39,7 +39,12 @@ export const SCHEMA_STATEMENTS = [
     canceled_at INTEGER,
     deleted_at INTEGER,
     previous_status TEXT,
-    sort_order REAL NOT NULL
+    sort_order REAL NOT NULL,
+    repeat_rule TEXT,
+    repeat_origin_id TEXT,
+    spawned_from_id TEXT,
+    reminder_at INTEGER,
+    reminder_tz TEXT
   )`,
   `CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
@@ -87,4 +92,9 @@ export const MIGRATION_COLUMNS: { table: string; column: string; definition: str
   { table: "projects", column: "tag_ids", definition: "TEXT NOT NULL DEFAULT '[]'" },
   { table: "tags", column: "color", definition: "TEXT" },
   { table: "tags", column: "sort_order", definition: "REAL" },
+  { table: "tasks", column: "repeat_rule", definition: "TEXT" },
+  { table: "tasks", column: "repeat_origin_id", definition: "TEXT" },
+  { table: "tasks", column: "spawned_from_id", definition: "TEXT" },
+  { table: "tasks", column: "reminder_at", definition: "INTEGER" },
+  { table: "tasks", column: "reminder_tz", definition: "TEXT" },
 ]

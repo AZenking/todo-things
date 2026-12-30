@@ -5,6 +5,7 @@ import type {
   Heading,
   HeadingDialogState,
   Project,
+  RepeatRule,
   SeedData,
   SortOrders,
   Tag,
@@ -44,6 +45,8 @@ export interface StoreDeps {
   today?: () => string
   newId?: () => string
   seed?: () => SeedData
+  /** IANA zone stored alongside reminder timestamps (informational). */
+  timeZone?: () => string
   /**
    * Decides whether a fresh (unseeded) database should be filled with sample data.
    * Desktop uses this to offer a legacy-data migration instead of seeding first.
@@ -132,7 +135,14 @@ export interface AppStoreActions {
   deleteArea: (id: string) => Promise<void>
   /** Re-homes a project into an area (or out to standalone with null). */
   moveProject: (id: string, areaId: string | null) => boolean
-  /** Creates a tag; resolves its id (existing tags keep their id). */
+  /** Sets or clears the repetition rule of an open task. */
+  setRepeatRule: (id: string, rule: RepeatRule | null) => boolean
+  /** Sets (absolute epoch ms) or clears the task's one-shot reminder. */
+  setReminder: (id: string, at: number | null) => boolean
+  /** Fires in-app catch-up notices for due, not-yet-fired reminders, then resyncs. */
+  checkDueReminders: () => void
+  /** Rebuilds the platform reminder schedule from open, unfired, future reminders. */
+  syncReminders: () => void
   createTag: (name: string) => Promise<string | null>
   renameTag: (id: string, name: string) => Promise<void>
   setTagColor: (id: string, color: string | null) => Promise<void>

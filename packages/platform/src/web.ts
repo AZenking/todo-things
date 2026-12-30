@@ -1,5 +1,6 @@
 import type { Theme } from "@todo-things/core"
 import { THEME_STORAGE_KEY, type PlatformCapabilities } from "./types"
+import { createTimerReminderScheduler } from "./reminders"
 
 type ThemeStorage = Pick<Storage, "getItem" | "setItem">
 type ThemeDocument = Pick<Document, "documentElement">
@@ -125,5 +126,31 @@ export function createWebPlatform(options: PlatformOptions = {}): PlatformCapabi
       if (win) win.clearTimeout(handle)
       else clearTimeout(handle)
     },
+    reminders: createTimerReminderScheduler({
+      storage,
+      window: win,
+      // Browser notifications fire only while the page is open (R05 limitation).
+      canPresent: () => typeof Notification !== "undefined",
+      present: async (item) => {
+        if (typeof Notification === "undefined") return
+        new Notification(item.title, { body: item.body, tag: item.key })
+      },
+      permission() {
+        if (typeof Notification === "undefined") return "unsupported"
+        return Notification.permission === "granted"
+          ? "granted"
+          : Notification.permission === "denied"
+            ? "denied"
+            : "prompt"
+      },
+      async requestPermission() {
+        if (typeof Notification === "undefined") return "unsupported"
+        try {
+          return (await Notification.requestPermission()) === "granted" ? "granted" : "denied"
+        } catch {
+          return "denied"
+        }
+      },
+    }),
   }
 }

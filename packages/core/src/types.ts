@@ -6,6 +6,31 @@ export interface ChecklistItem {
   done: boolean
 }
 
+/** Occurrence repetition, stored per task instance (PRD R05). */
+export type RepeatAnchor = "planned" | "completion"
+export type RepeatFrequency = "daily" | "weekly" | "monthly" | "yearly"
+
+export interface RepeatRule {
+  /** planned: fixed cycle from the planned date; completion: from the actual completion date. */
+  anchor: RepeatAnchor
+  frequency: RepeatFrequency
+  /** Interval in units of `frequency`, at least 1. */
+  interval: number
+  /** weekly only: JS weekdays 0=Sunday..6=Saturday, deduped; empty means the anchor weekday. */
+  weekdays?: number[]
+  /** monthly/yearly: day 1..31; missing means the anchor day (clamped to month end). */
+  dayOfMonth?: number
+  /** yearly only: month 1..12; missing means the anchor month. */
+  month?: number
+}
+
+/** One-shot reminder stored as an absolute epoch-ms timestamp (timezone-proof). */
+export interface TaskReminder {
+  at: number
+  /** IANA zone captured at set time, informational. */
+  timeZone: string
+}
+
 export interface Task {
   id: string
   title: string
@@ -16,6 +41,13 @@ export interface Task {
   /** Direct area membership; mutually exclusive with `projectId` (areas inherit via project). */
   areaId: string | null
   headingId: string | null
+  /** Repetition rule; instances share `repeatOriginId` and reference their predecessor via `spawnedFromId`. */
+  repeatRule: RepeatRule | null
+  /** Id of the first task of the repetition chain; null for non-repeating tasks. */
+  repeatOriginId: string | null
+  /** Set on auto-generated next instances, pointing at the completed/canceled predecessor. */
+  spawnedFromId: string | null
+  reminder: TaskReminder | null
   /** Local calendar date, YYYY-MM-DD. */
   plannedDate: string | null
   /** Local calendar date, YYYY-MM-DD. */
@@ -97,6 +129,11 @@ export interface UndoEntry {
   areas?: Area[]
   tags?: Tag[]
   sortOrders?: SortOrders
+  /**
+   * Auto-generated next instances created by completing/canceling a repeating task.
+   * Undo removes them while they are still untouched open rows.
+   */
+  spawned?: Task[]
 }
 
 /** Things 3-like tag palette; the first entry is the default when `Tag.color` is unset. */

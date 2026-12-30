@@ -2,6 +2,7 @@ import {
   addDaysKey,
   clone,
   dateText,
+  timestampToKey,
   type ChecklistItem,
   type SortOrders,
   type Task,
@@ -9,6 +10,7 @@ import {
 import type { StoreContext } from "../context"
 import type { AppStoreActions, PlannedChoice } from "../types"
 import { applyTaskUpdate } from "./editing"
+import { removeUntouchedSpawned, spawnNextInstance } from "./repeat"
 
 function findTaskOrDraft(ctx: StoreContext, id: string): Task | null {
   const state = ctx.get()
@@ -60,23 +62,43 @@ export function createTaskActions(
     completeTask: (id) => {
       const target = findTaskOrDraft(ctx, id)
       if (!target || target.status !== "open") return
+      const completedAt = ctx.deps.now()
       applyTaskUpdate(
         ctx,
         id,
-        { status: "completed", completedAt: ctx.deps.now(), previousStatus: null },
+        // Ending an occurrence stops its reminder and spawns the next one (R05).
+        {
+          status: "completed",
+          completedAt,
+          previousStatus: null,
+          reminder: null,
+        },
         { undoLabel: "已完成", description: target.title.trim() || undefined, requireTitle: true },
       )
+      const ended = ctx.get().tasks.find((item) => item.id === id)
+      if (ended) {
+        void spawnNextInstance(ctx, ended, timestampToKey(completedAt)).then(() => {
+          void ctx.get().syncReminders()
+        })
+      }
     },
 
     cancelTask: (id) => {
       const target = findTaskOrDraft(ctx, id)
       if (!target || target.status !== "open") return
+      const canceledAt = ctx.deps.now()
       applyTaskUpdate(
         ctx,
         id,
-        { status: "canceled", canceledAt: ctx.deps.now(), previousStatus: null },
+        { status: "canceled", canceledAt, previousStatus: null, reminder: null },
         { undoLabel: "已取消", description: target.title.trim() || undefined, requireTitle: true },
       )
+      const ended = ctx.get().tasks.find((item) => item.id === id)
+      if (ended) {
+        void spawnNextInstance(ctx, ended, timestampToKey(canceledAt)).then(() => {
+          void ctx.get().syncReminders()
+        })
+      }
     },
 
     deleteTask: (id) => {
@@ -89,6 +111,7 @@ export function createTaskActions(
           status: "deleted",
           deletedAt: ctx.deps.now(),
           previousStatus: target.status,
+          reminder: null,
         },
         {
           undoLabel: "已移到废纸篓",
@@ -105,14 +128,22 @@ export function createTaskActions(
       const nextStatus = wasDeleted ? (task.previousStatus ?? "open") : "open"
       const patch: Partial<Task> = wasDeleted
         ? { status: nextStatus, deletedAt: null, previousStatus: null }
-        : { status: "open", completedAt: null, canceledAt: null }
+        : { status: "open", completedAt: null, canceledAt: null, reminder: task.reminder }
       if (wasDeleted && nextStatus === "open") {
         patch.completedAt = null
         patch.canceledAt = null
       }
+      // Reopening a repeating task reverses the completion: drop the spawned next
+      // instance while it is still untouched (R05; PRD requires undo/reopen cleanup).
+      const spawnedCleanup = task.repeatRule
+        ? removeUntouchedSpawned(ctx, [task.id])
+        : Promise.resolve()
       applyTaskUpdate(ctx, id, patch, {
         undoLabel: wasDeleted ? "已恢复" : "已重新打开",
         description: task.title.trim() || undefined,
+      })
+      void spawnedCleanup.then(() => {
+        void ctx.get().syncReminders()
       })
     },
 

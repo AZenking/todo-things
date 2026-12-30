@@ -40,6 +40,8 @@ export function createInitializationActions(
           ready: true,
           dbError: null,
         })
+        // Catch up due reminders and rebuild the schedule for the loaded state.
+        ctx.get().checkDueReminders()
       } catch (error) {
         ctx.set({
           theme,

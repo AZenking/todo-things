@@ -195,10 +195,30 @@ function v1BackupFileJson(): string {
     delete project.areaId
     delete project.tagIds
   }
-  for (const task of data.tasks as Record<string, unknown>[]) delete task.areaId
+  for (const task of data.tasks as Record<string, unknown>[]) {
+    delete task.areaId
+    delete task.repeatRule
+    delete task.repeatOriginId
+    delete task.spawnedFromId
+    delete task.reminder
+  }
   for (const tag of data.tags as Record<string, unknown>[]) {
     delete tag.color
     delete tag.order
+  }
+  return JSON.stringify(parsed)
+}
+
+/** A version-2 backup: areas exist but tasks carry no repetition/reminder fields yet. */
+function v2BackupFileJson(): string {
+  const parsed = JSON.parse(validBackupFileJson()) as Record<string, unknown>
+  parsed.version = 2
+  const data = parsed.data as Record<string, unknown>
+  for (const task of data.tasks as Record<string, unknown>[]) {
+    delete task.repeatRule
+    delete task.repeatOriginId
+    delete task.spawnedFromId
+    delete task.reminder
   }
   return JSON.stringify(parsed)
 }
@@ -221,7 +241,7 @@ describe("backup export", () => {
     )
     expect(file.format).toBe("todo-things-backup")
     expect(file.version).toBe(BACKUP_FORMAT_VERSION)
-    expect(BACKUP_FORMAT_VERSION).toBe(2)
+    expect(BACKUP_FORMAT_VERSION).toBe(3)
     expect(file.exportedAt).toBe("2026-12-29T00:00:00.000Z")
     expect(file.data.tasks).toHaveLength(seed.tasks.length)
     expect(file.data.areas).toEqual(seed.areas)
@@ -312,6 +332,52 @@ describe("backup validation", () => {
     parsed.data.sortOrders = { inbox: ["ghost-id"] }
     expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
     parsed.data.sortOrders = { inbox: ["task-1"] }
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(true)
+  })
+
+  it("accepts a version-2 backup and defaults the repetition/reminder fields", () => {
+    const result = validateBackupFile(v2BackupFileJson())
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.backup.data.tasks.every((task) => task.repeatRule === null)).toBe(true)
+    expect(result.backup.data.tasks.every((task) => task.reminder === null)).toBe(true)
+    expect(result.backup.data.areas.length).toBe(1)
+  })
+
+  it("accepts a v3 backup carrying repeat rules and reminders", () => {
+    const parsed = JSON.parse(validBackupFileJson())
+    parsed.data.tasks[0].repeatRule = { anchor: "planned", frequency: "weekly", interval: 1, weekdays: [1, 3] }
+    parsed.data.tasks[0].repeatOriginId = "task-1"
+    parsed.data.tasks[1].reminder = { at: 1_710_000_000_000, timeZone: "Asia/Shanghai" }
+    const result = validateBackupFile(JSON.stringify(parsed))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.backup.data.tasks[0]?.repeatRule).toEqual({
+      anchor: "planned",
+      frequency: "weekly",
+      interval: 1,
+      weekdays: [1, 3],
+    })
+    expect(result.backup.data.tasks[1]?.reminder).toEqual({
+      at: 1_710_000_000_000,
+      timeZone: "Asia/Shanghai",
+    })
+  })
+
+  it("rejects invalid repeat rules and reminders", () => {
+    const parsed = JSON.parse(validBackupFileJson())
+    parsed.data.tasks[0].repeatRule = { anchor: "planned", frequency: "hourly", interval: 1 }
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.tasks[0].repeatRule = { anchor: "planned", frequency: "daily", interval: 0 }
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.tasks[0].repeatRule = { anchor: "planned", frequency: "weekly", interval: 1, weekdays: [9] }
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.tasks[0].repeatRule = null
+    parsed.data.tasks[0].reminder = { at: -5, timeZone: "UTC" }
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.tasks[0].reminder = { at: 1 }
+    expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(false)
+    parsed.data.tasks[0].reminder = null
     expect(validateBackupFile(JSON.stringify(parsed)).ok).toBe(true)
   })
 

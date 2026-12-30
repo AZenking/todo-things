@@ -31,6 +31,11 @@ interface TaskRow {
   project_id: string | null
   area_id: string | null
   heading_id: string | null
+  repeat_rule: string | null
+  repeat_origin_id: string | null
+  spawned_from_id: string | null
+  reminder_at: number | null
+  reminder_tz: string | null
   planned_date: string | null
   deadline_date: string | null
   evening: number
@@ -86,6 +91,11 @@ function toTaskParams(task: Task): SqlValue[] {
     task.projectId,
     task.areaId,
     task.headingId,
+    task.repeatRule === null ? null : JSON.stringify(task.repeatRule),
+    task.repeatOriginId,
+    task.spawnedFromId,
+    task.reminder?.at ?? null,
+    task.reminder?.timeZone ?? null,
     task.plannedDate,
     task.deadlineDate,
     task.evening ? 1 : 0,
@@ -112,6 +122,13 @@ function fromTaskRow(row: TaskRow): Task {
     projectId: row.project_id,
     areaId: row.area_id,
     headingId: row.heading_id,
+    repeatRule: parseJson<Task["repeatRule"]>(row.repeat_rule, null, `重复规则 ${row.id}`),
+    repeatOriginId: row.repeat_origin_id,
+    spawnedFromId: row.spawned_from_id,
+    reminder:
+      row.reminder_at !== null && row.reminder_tz !== null
+        ? { at: row.reminder_at, timeZone: row.reminder_tz }
+        : null,
     plannedDate: row.planned_date,
     deadlineDate: row.deadline_date,
     evening: row.evening === 1,
@@ -137,6 +154,11 @@ const TASK_COLUMNS = [
   "project_id",
   "area_id",
   "heading_id",
+  "repeat_rule",
+  "repeat_origin_id",
+  "spawned_from_id",
+  "reminder_at",
+  "reminder_tz",
   "planned_date",
   "deadline_date",
   "evening",

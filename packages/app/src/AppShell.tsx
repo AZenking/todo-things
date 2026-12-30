@@ -124,6 +124,23 @@ export function AppShell() {
     }
   }, [refreshToday])
 
+  // Reminder watch: in-app catch-up for due reminders and schedule rebuilds every 30s
+  // and whenever the app regains focus (platform timers only run while open).
+  useEffect(() => {
+    if (!ready || dbError) return
+    const check = () => storeApi.getState().checkDueReminders()
+    check()
+    const interval = window.setInterval(check, 30_000)
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check()
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [ready, dbError, storeApi])
+
   // Best-effort persistence when the page goes away (refresh, tab close, background):
   // flush pending saves now; they usually finish before teardown but cannot be awaited.
   useEffect(() => {

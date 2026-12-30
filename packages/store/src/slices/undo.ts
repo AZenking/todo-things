@@ -25,6 +25,7 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
       const entryProjects = (entry.projects ?? []).map(clone)
       const entryAreas = (entry.areas ?? []).map(clone)
       const entryTags = (entry.tags ?? []).map(clone)
+      const spawnedIds = (entry.spawned ?? []).map((task) => task.id)
 
       // Pending writes for these entities must settle before the undo snapshot is committed,
       // otherwise an older queued write could overwrite the restored values.
@@ -37,6 +38,14 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
           for (const project of entryProjects) await tx.putProject(project)
           for (const area of entryAreas) await tx.putArea(area)
           for (const tag of entryTags) await tx.putTag(tag)
+          // Undoing a completion/cancel also reverts the auto-generated next instance,
+          // but only while it is still an untouched open row.
+          for (const id of spawnedIds) {
+            const spawned = ctx.get().tasks.find((task) => task.id === id)
+            if (spawned && spawned.status === "open" && spawned.updatedAt === spawned.createdAt) {
+              await tx.deleteTask(id)
+            }
+          }
           if (entry.sortOrders) await tx.putSortOrders(nextSortOrders)
         })
       } catch {
@@ -55,8 +64,16 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
       const mergedProjects = mergeById(current.projects, entryProjects)
       const mergedAreas = mergeById(current.areas, entryAreas)
       const mergedTags = mergeById(current.tags, entryTags)
+      // Spawned instances removed above (untouched open rows) also leave the state.
+      const removedSpawned = new Set<string>()
+      for (const id of spawnedIds) {
+        const spawned = current.tasks.find((task) => task.id === id)
+        if (spawned && spawned.status === "open" && spawned.updatedAt === spawned.createdAt) {
+          removedSpawned.add(id)
+        }
+      }
       ctx.set({
-        tasks: nextTasks,
+        tasks: nextTasks.filter((task) => !removedSpawned.has(task.id)),
         projects: mergedProjects,
         areas: mergedAreas,
         tags: mergedTags,

@@ -1,10 +1,13 @@
-import { clone, type Area, type Heading, type Project, type SortOrders, type Tag, type Task } from "@todo-things/core"
+import { clone, isValidRepeatRule, type Area, type Heading, type Project, type SortOrders, type Tag, type Task } from "@todo-things/core"
 import type { StorageSnapshot, TodoStorage } from "./types"
 
 /** Bumped when the on-disk backup layout changes; importers reject unknown versions. */
-export const BACKUP_FORMAT_VERSION = 2
+export const BACKUP_FORMAT_VERSION = 3
 export const BACKUP_FORMAT_ID = "todo-things-backup"
-/** Version 1 predates areas and container tags; it is upgraded on import. */
+/**
+ * Version 1 predates areas and container tags; version 2 predates repetition rules and
+ * reminders. Both are upgraded on import.
+ */
 const MIN_IMPORT_VERSION = 1
 
 export interface BackupData {
@@ -142,8 +145,9 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
     return { ok: false, error: "备份数据缺少任务/项目/分组/标签列表" }
   }
 
-  // Upgrade older layouts in place: v1 predates areas and container tags. The parsed
-  // JSON is detached from the caller, so filling defaults here is safe.
+  // Upgrade older layouts in place: v1 predates areas and container tags, v2 predates
+  // repetition/reminder fields. The parsed JSON is detached from the caller, so filling
+  // defaults here is safe.
   if (version < 2) {
     data.areas = []
     for (const project of data.projects) {
@@ -152,8 +156,16 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
         if (project.tagIds === undefined) project.tagIds = []
       }
     }
+  }
+  if (version < 3) {
     for (const task of data.tasks) {
-      if (isPlainObject(task) && task.areaId === undefined) task.areaId = null
+      if (isPlainObject(task)) {
+        if (task.areaId === undefined) task.areaId = null
+        if (task.repeatRule === undefined) task.repeatRule = null
+        if (task.repeatOriginId === undefined) task.repeatOriginId = null
+        if (task.spawnedFromId === undefined) task.spawnedFromId = null
+        if (task.reminder === undefined) task.reminder = null
+      }
     }
   }
   if (!Array.isArray(data.areas)) {
@@ -329,6 +341,42 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
       }
     }
 
+    if (rawTask.repeatRule !== null && rawTask.repeatRule !== undefined) {
+      if (!isValidRepeatRule(rawTask.repeatRule)) {
+        errors.push(`任务 ${id} 重复规则非法`)
+      } else if (rawTask.repeatOriginId !== null && rawTask.repeatOriginId !== undefined) {
+        if (typeof rawTask.repeatOriginId !== "string") {
+          errors.push(`任务 ${id} 重复链 ID 非法`)
+        }
+      } else {
+        rawTask.repeatOriginId = rawTask.repeatOriginId ?? null
+      }
+    } else {
+      rawTask.repeatRule = rawTask.repeatRule ?? null
+      rawTask.repeatOriginId = rawTask.repeatOriginId ?? null
+    }
+    if (rawTask.spawnedFromId !== null && rawTask.spawnedFromId !== undefined) {
+      if (typeof rawTask.spawnedFromId !== "string") {
+        errors.push(`任务 ${id} 生成来源非法`)
+      }
+    } else {
+      rawTask.spawnedFromId = rawTask.spawnedFromId ?? null
+    }
+    if (rawTask.reminder !== null && rawTask.reminder !== undefined) {
+      const reminder = rawTask.reminder
+      if (
+        !isPlainObject(reminder) ||
+        typeof reminder.at !== "number" ||
+        !Number.isFinite(reminder.at) ||
+        reminder.at <= 0 ||
+        typeof reminder.timeZone !== "string" ||
+        reminder.timeZone.length === 0
+      ) {
+        errors.push(`任务 ${id} 提醒时间非法`)
+      }
+    } else {
+      rawTask.reminder = rawTask.reminder ?? null
+    }
     if (!Array.isArray(rawTask.checklist)) {
       errors.push(`任务 ${id} 检查项列表非法`)
       continue

@@ -2,6 +2,35 @@ import type { Theme } from "@todo-things/core"
 
 export const THEME_STORAGE_KEY = "todo-things-v3-theme"
 
+export interface ReminderScheduleItem {
+  /** Stable identity (`taskId:reminderAt`) used for dedupe and the fired log. */
+  key: string
+  /** Absolute epoch ms. */
+  at: number
+  title: string
+  body: string
+}
+
+export type ReminderPermission = "granted" | "denied" | "unsupported"
+
+/**
+ * Reminder scheduling capability. The store rebuilds the whole schedule on every
+ * relevant change; implementations cancel anything not in the list, so rescheduling is
+ * always idempotent and old timers never survive a schedule change.
+ */
+export interface ReminderScheduler {
+  readonly kind: string
+  /** Whether a notification channel exists at all. */
+  canNotify(): boolean
+  permission(): ReminderPermission | "prompt"
+  requestPermission(): Promise<ReminderPermission>
+  /** Replaces the schedule; items already fired or past due are ignored. */
+  sync(items: ReminderScheduleItem[]): void
+  /** Keys already presented, persisted so reloads do not re-notify. */
+  firedKeys(): string[]
+  markFired(key: string): void
+}
+
 /**
  * Capabilities that differ between Web and desktop shells. The store only talks to this
  * interface; entry points decide which adapter to construct.
@@ -22,4 +51,6 @@ export interface PlatformCapabilities {
   pickTextFile(options?: { maxBytes?: number }): Promise<{ name: string; content: string } | null>
   scheduleTimeout(handler: () => void, timeout: number): number
   clearTimeout(handle: number): void
+  /** Reminder scheduling; null when the shell has no capability. */
+  reminders: ReminderScheduler | null
 }

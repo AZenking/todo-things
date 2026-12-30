@@ -1,15 +1,17 @@
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core"
 import {
+  AlarmClock,
   CalendarDays,
   FileText,
   Flag,
   GripVertical,
   ListChecks,
+  Repeat as RepeatIcon,
   RotateCcw,
 } from "lucide-react"
 import { Checkbox, TagDot } from "@todo-things/ui"
 import { TaskMoreMenu } from "@/components/TaskMoreMenu"
-import { deadlineInfo } from "@todo-things/core"
+import { deadlineInfo, reminderDueState } from "@todo-things/core"
 import type { Tag, Task, View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
 import { taskContext } from "@todo-things/core"
@@ -51,6 +53,7 @@ export function TaskRow({
   const hasNote = task.notes.trim().length > 0
   const due = task.deadlineDate ? deadlineInfo(task.deadlineDate, today) : null
   const showPlanBadge = !!planBadgeDate && task.plannedDate === planBadgeDate
+  const reminderState = task.reminder ? reminderDueState(task.reminder.at, Date.now()) : null
 
   const meta = (
     <>
@@ -63,6 +66,26 @@ export function TaskRow({
           {tag.name}
         </span>
       ))}
+      {task.repeatRule && (
+        <span
+          aria-label={task.repeatRule.anchor === "completion" ? "完成后重复" : "重复任务"}
+          title={task.repeatRule.anchor === "completion" ? "完成后重复" : "重复"}
+          className="inline-flex items-center text-muted"
+        >
+          <RepeatIcon className="size-3" strokeWidth={1.8} />
+        </span>
+      )}
+      {task.reminder && reminderState && (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-normal leading-5",
+            reminderState === "upcoming" ? "text-muted" : "text-danger",
+          )}
+          title={`提醒 ${reminderState === "upcoming" ? "未到" : reminderState === "due" ? "已到" : "已逾期"}`}
+        >
+          <AlarmClock className="size-3" strokeWidth={1.8} />
+        </span>
+      )}
       {showPlanBadge && (
         <span className="inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-normal leading-5 text-muted">
           <CalendarDays className="size-3" strokeWidth={1.8} />

@@ -26,6 +26,10 @@ function sampleTask(id: string, title: string, overrides: Partial<Task> = {}): T
     projectId: null,
     areaId: null,
     headingId: null,
+    repeatRule: null,
+    repeatOriginId: null,
+    spawnedFromId: null,
+    reminder: null,
     plannedDate: null,
     deadlineDate: null,
     evening: false,
@@ -107,6 +111,9 @@ export function defineStorageContract(options: StorageContractOptions): void {
         deadlineDate: "2024-03-12",
         evening: true,
         organized: true,
+        repeatRule: { anchor: "completion", frequency: "weekly", interval: 2, weekdays: [1] },
+        repeatOriginId: "task-1",
+        reminder: { at: 1_710_000_000_000, timeZone: "Asia/Shanghai" },
         order: 3,
       })
       const project: Project = { id: "proj-1", name: "Project", notes: "", areaId: "area-1", tagIds: ["tag-1"], order: 0, createdAt: 5 }
@@ -145,7 +152,47 @@ export function defineStorageContract(options: StorageContractOptions): void {
       const snapshot = await storage.load()
       expect(snapshot.tags).toEqual([{ id: "tag-bare", name: "Bare" }])
       expect(snapshot.tasks[0]?.areaId).toBe("area-x")
+      expect(snapshot.tasks[0]?.repeatRule).toBeNull()
+      expect(snapshot.tasks[0]?.repeatOriginId).toBeNull()
+      expect(snapshot.tasks[0]?.spawnedFromId).toBeNull()
+      expect(snapshot.tasks[0]?.reminder).toBeNull()
       expect(snapshot.areas).toEqual([{ id: "area-x", name: "X", notes: "", tagIds: [], order: 0, createdAt: 1 }])
+    })
+
+    it("round-trips repeat chain fields and reminders and clears them on rewrite", async () => {
+      const storage = await open()
+      await storage.transaction(async (tx) => {
+        await tx.putTasks([
+          sampleTask("r-1", "Every day", {
+            plannedDate: "2024-03-10",
+            organized: true,
+            repeatRule: { anchor: "planned", frequency: "daily", interval: 1 },
+            repeatOriginId: "r-1",
+            reminder: { at: 42, timeZone: "UTC" },
+          }),
+          sampleTask("r-2", "Next instance", {
+            plannedDate: "2024-03-11",
+            organized: true,
+            repeatRule: { anchor: "planned", frequency: "daily", interval: 1 },
+            repeatOriginId: "r-1",
+            spawnedFromId: "r-1",
+          }),
+        ])
+      })
+      const snapshot = await storage.load()
+      const first = snapshot.tasks.find((task) => task.id === "r-1")
+      const second = snapshot.tasks.find((task) => task.id === "r-2")
+      expect(first?.repeatRule).toEqual({ anchor: "planned", frequency: "daily", interval: 1 })
+      expect(first?.reminder).toEqual({ at: 42, timeZone: "UTC" })
+      expect(second?.spawnedFromId).toBe("r-1")
+
+      // Clearing repeats/reminders persists (e.g. completion clears the reminder).
+      await storage.transaction(async (tx) => {
+        await tx.putTask(sampleTask("r-1", "Every day", { plannedDate: "2024-03-10", organized: true }))
+      })
+      const cleared = await storage.load()
+      expect(cleared.tasks.find((task) => task.id === "r-1")?.repeatRule).toBeNull()
+      expect(cleared.tasks.find((task) => task.id === "r-1")?.reminder).toBeNull()
     })
 
     it("updates and deletes records by id", async () => {

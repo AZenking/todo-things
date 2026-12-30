@@ -10,6 +10,7 @@ import { createLifecycleActions } from "./slices/lifecycle"
 import { createNavigationActions } from "./slices/navigation"
 import { createPreferencesActions } from "./slices/preferences"
 import { createProjectActions } from "./slices/projects"
+import { createRepeatActions } from "./slices/repeat"
 import { createTagActions } from "./slices/tags"
 import { createTaskActions } from "./slices/tasks"
 import { createUndoActions } from "./slices/undo"
@@ -24,6 +25,15 @@ function resolveDeps(deps: StoreDeps): ResolvedDeps {
     today: deps.today ?? (() => todayKey()),
     newId: deps.newId ?? createNewId,
     seed: deps.seed ?? (() => createSeedData()),
+    timeZone:
+      deps.timeZone ??
+      (() => {
+        try {
+          return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+        } catch {
+          return "UTC"
+        }
+      }),
     shouldAutoSeed: deps.shouldAutoSeed ?? (async () => true),
     saveDelayMs: deps.saveDelayMs ?? 180,
     draftCommitDelayMs: deps.draftCommitDelayMs ?? 280,
@@ -163,6 +173,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       ...createProjectActions(ctx),
       ...createAreaActions(ctx),
       ...createTagActions(ctx),
+      ...createRepeatActions(ctx),
       ...createUndoActions(ctx),
     }
   })
