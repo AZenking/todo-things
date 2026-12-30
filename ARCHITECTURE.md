@@ -82,6 +82,8 @@
 
 10. 桌面原生入口（`apps/desktop/src-tauri/src/lib.rs`）：原生菜单（文件/编辑/显示/窗口/帮助）动作经轮询命令队列（`poll_app_commands`，与退出标志同一模式）驱动前端 store 动作，菜单加速键由系统菜单消费、前端 keydown 不重复处理；`todo-things://` 深链（Info.plist CFBundleURLTypes）的 add/show 经同一队列交给共享纯函数 `apps/desktop/src/deep-link.ts` 解析校验（长度上限、必填、未知路由拒绝）；Quick Entry 为独立 `quick-entry.html` 窗口（tauri global-shortcut 插件，默认 ⌘⇧Space，设置面板可改/禁，注册失败恢复默认并提示），保存经同一 SQLite 单连接桥接写入并以 `quick_entry_saved` 通知主窗口合并（`importExternalTasks`）；单实例插件把二次启动转为聚焦主窗口并转发 argv 中的 URL；macOS 进程退出 App Nap（objc2 beginActivity）保证锁屏/遮挡时计时器可用。冷启动 URL 在 `deep_link.get_current()` 读取并入队，前端缓冲命令直到 `initialize` 完成后执行。
 
+11. 系统日历与提醒事项（phase 5，只读）：`packages/core/src/calendar.ts` 纯函数按本地日分组（跨天事件按天展开并说明、全天优先排序、病态跨度有界）；platform `listCalendarEvents/listReminders` Web 返回 unsupported，桌面经 Rust EventKit（objc2-event-kit，主线程 + run_on_main_thread 通道，requestFullAccessTo* 授权，未授权/拒绝返回标记不崩溃）；只读取标题/时间/全天标志，绝不创建、修改、删除系统数据。Today/Upcoming 在对应日期组渲染只读日历事件（muted、不可勾选、不参与计数/搜索/排序），查询每分钟每范围限频并按 revision 缓存；提醒事项导入走设置面板只读预览 + 确认后建 Inbox 任务，按外部标识去重（platform setting 持久化已导入 ID，仅写入成功后记录）。主题偏好 light/dark/system：system 实时跟随 `prefers-color-scheme`，持久化于 platform setting，旧值兼容映射（phase 1–4 的既有深色映射为显式 dark）。
+
 ## 5. 后续同步和提醒
 
 双端本地运行不等于自动同步。后续为所有业务实体和视图排序补版本信息，用本地事务同时写入变更和 outbox。操作 ID 去重，设备游标增量拉取。按账号隔离缓存，保留冲突版本供恢复。清空废纸篓后仍保留同步删除标记，直到满足清理条件。

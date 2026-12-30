@@ -1,3 +1,4 @@
+import type { CalendarAvailability, CalendarEvent } from "@todo-things/core"
 import type { Theme } from "@todo-things/core"
 
 export const THEME_STORAGE_KEY = "todo-things-v3-theme"
@@ -63,4 +64,25 @@ export interface PlatformCapabilities {
    */
   getQuickEntryShortcut?(): Promise<string>
   setQuickEntryShortcut?(shortcut: string): Promise<string>
+  /**
+   * READ-ONLY system calendar access (phase 5). Returns the events overlapping
+   * [startDate, endDate] (epoch ms), or an availability marker when the platform has
+   * no calendar support (Web) or the user has not granted read access. Implementations
+   * must never create, modify or delete anything.
+   */
+  listCalendarEvents?(range: { startDate: number; endDate: number }): Promise<
+    { availability: "available"; events: CalendarEvent[] } | { availability: CalendarAvailability }
+  >
+  /**
+   * READ-ONLY system reminders (macOS EventKit). Returns up to `limit` INCOMPLETE
+   * reminders (id/title/dueDate/dueHasTime/listTitle) sorted by due date, or an
+   * availability marker. Never modifies the source list.
+   */
+  listReminders?(options?: { limit?: number }): Promise<
+    {
+      availability: "available"
+      reminders: { id: string; title: string; dueDate: number | null; dueHasTime: boolean; listTitle: string | null }[]
+    }
+    | { availability: CalendarAvailability }
+  >
 }

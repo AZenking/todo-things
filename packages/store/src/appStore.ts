@@ -9,6 +9,7 @@ import { createInitializationActions } from "./slices/initialization"
 import { createLifecycleActions } from "./slices/lifecycle"
 import { createNavigationActions } from "./slices/navigation"
 import { createPreferencesActions } from "./slices/preferences"
+import { createCalendarActions } from "./slices/calendar"
 import { createProjectActions } from "./slices/projects"
 import { createRepeatActions } from "./slices/repeat"
 import { createSelectionActions } from "./slices/selection"
@@ -156,6 +157,9 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       editorError: null,
       expandedAnytime: {},
       theme: initialTheme,
+      themePreference: initialTheme === "dark" ? "dark" : "light",
+      calendar: { availability: "unsupported", eventsByDay: {}, revision: 0 },
+      remindersPreview: { availability: "unsupported", rows: [], loadedAt: 0 },
       undoStack: [],
       moveDialogTaskIds: [],
       selection: [],
@@ -164,7 +168,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       visibleOrder: [],
       visibleOrderMap: {},
       clipboardTaskIds: [],
-      uiPrefs: { showTags: true, showAreas: true },
+      uiPrefs: { showTags: true, showAreas: true, showCalendarEvents: true },
       recentSearches: [],
       convertDialogTaskId: null,
       settingsOpen: false,
@@ -178,6 +182,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       ...createInitializationActions(ctx),
       ...createLifecycleActions(ctx),
       ...createPreferencesActions(ctx),
+      ...createCalendarActions(ctx),
       ...createNavigationActions(ctx),
       ...createEditingActions(ctx),
       ...createTaskActions(ctx),

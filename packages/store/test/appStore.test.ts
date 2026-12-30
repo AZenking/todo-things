@@ -919,6 +919,11 @@ describe("repetition and reminders", () => {
   })
 })
 
+function localMs(dayKey: string, hours: number, minutes = 0): number {
+  const [y, m, d] = dayKey.split("-").map(Number)
+  return new Date(y ?? 2026, (m ?? 1) - 1, d ?? 1, hours, minutes, 0, 0).getTime()
+}
+
 describe("phase 3: selection, batch ops, duplicate, convert", () => {
   function batchHarness() {
     return createHarness({
@@ -1135,6 +1140,74 @@ describe("phase 3: selection, batch ops, duplicate, convert", () => {
     h.store.getState().reorderChecklist("chk", ["c3", "c1", "c2"])
     await settle()
     expect(h.storage.tasks.get("chk")?.checklist.map((item) => item.id)).toEqual(["c3", "c1", "c2"])
+  })
+
+  it("refreshCalendarEvents groups platform events by day; unsupported stays empty", async () => {
+    h = createHarness({ tasks: [] })
+    await h.store.getState().initialize()
+    // Web/TestPlatform default: unsupported → empty state, no crash.
+    await h.store.getState().refreshCalendarEvents(TODAY)
+    expect(h.store.getState().calendar.availability).toBe("unsupported")
+    // Inject a calendar-capable platform for the grouping path.
+    const platform2 = h.platform as unknown as { listCalendarEvents?: unknown }
+    platform2.listCalendarEvents = async () => ({
+      availability: "available" as const,
+      events: [
+        { id: "e1", title: "元旦", start: localMs(TODAY, 0), end: localMs(TODAY, 0) + 86_400_000, isAllDay: true },
+        { id: "e2", title: "站会", start: localMs(TODAY, 9), end: localMs(TODAY, 9, 30), isAllDay: false },
+      ],
+    })
+    h.store.getState().setUiPrefs({}) // no-op; refresh uses today..lastDay
+    await h.store.getState().refreshCalendarEvents(TODAY)
+    const calendar = h.store.getState().calendar
+    expect(calendar.availability).toBe("available")
+    const day = calendar.eventsByDay[TODAY] ?? []
+    expect(day.map((event) => event.id)).toEqual(["e1", "e2"])
+    // Second refresh within a minute is rate-limited (no state churn).
+    const revision = calendar.revision
+    await h.store.getState().refreshCalendarEvents(TODAY)
+    expect(h.store.getState().calendar.revision).toBe(revision)
+  })
+
+  it("reminder import: preview dedupes, import creates inbox tasks once", async () => {
+    h = createHarness({ tasks: [] })
+    await h.store.getState().initialize()
+    const platform2 = h.platform as unknown as { listReminders?: unknown }
+    const reminder = { id: "rem-1", title: "买生日蛋糕", dueDate: null, dueHasTime: false, listTitle: "个人" }
+    platform2.listReminders = async () => ({ availability: "available" as const, reminders: [reminder] })
+    await h.store.getState().loadRemindersPreview()
+    expect(h.store.getState().remindersPreview.rows).toHaveLength(1)
+    const created = h.store.getState().importReminders(["rem-1"])
+    expect(created).toBe(1)
+    await settle()
+    const imported = h.store.getState().tasks.find((task) => task.title === "买生日蛋糕")
+    expect(imported?.status).toBe("open")
+    expect(imported?.notes).toContain("个人")
+    // Dedupe: the imported reminder id no longer shows in preview; re-import is a no-op.
+    await h.store.getState().loadRemindersPreview()
+    expect(h.store.getState().remindersPreview.rows).toHaveLength(0)
+    expect(h.store.getState().importReminders(["rem-1"])).toBe(0)
+    // Unauthorized path: empty preview, no crash.
+    platform2.listReminders = async () => ({ availability: "unauthorized" as const })
+    await h.store.getState().loadRemindersPreview()
+    expect(h.store.getState().remindersPreview.availability).toBe("unauthorized")
+  })
+
+  it("theme preference: system follows matchMedia and persists; explicit themes demote", async () => {
+    h = createHarness({ tasks: [] })
+    await h.store.getState().initialize()
+    h.store.getState().setThemePreference("system")
+    expect(h.store.getState().themePreference).toBe("system")
+    expect(h.platform.getSetting("todo-things-theme-preference")).toBe("system")
+    // matchMedia in the test environment reports light; explicit dark demotes.
+    h.store.getState().setTheme("dark")
+    expect(h.store.getState().themePreference).toBe("dark")
+    expect(h.store.getState().theme).toBe("dark")
+    // Reload restores the persisted preference.
+    const h2 = createHarness({ tasks: [] })
+    h2.platform.setSetting("todo-things-theme-preference", "system")
+    await h2.store.getState().initialize()
+    expect(h2.store.getState().themePreference).toBe("system")
   })
 
   it("importExternalTasks merges Quick Entry rows and marks them persisted", async () => {

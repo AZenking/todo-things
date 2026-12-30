@@ -1,5 +1,7 @@
 import type {
   Area,
+  CalendarEvent,
+  ThemePreference,
   ChecklistItem,
   ConfirmConfig,
   Heading,
@@ -75,6 +77,12 @@ export interface AppStoreState {
   editorError: string | null
   expandedAnytime: Record<string, boolean>
   theme: Theme
+  /** Light/dark/system; "system" follows the OS and updates `theme` live. */
+  themePreference: ThemePreference
+  /** READ-ONLY system calendar events grouped by local day (phase 5). */
+  calendar: CalendarState
+  /** Reminder-import preview (read-only source; phase 5). */
+  remindersPreview: RemindersPreviewState
   undoStack: UndoEntry[]
   moveDialogTaskIds: string[]
   /** Tag manager dialog (rename/color/delete/create). */
@@ -109,6 +117,26 @@ export interface AppStoreState {
 export interface UiPrefs {
   showTags: boolean
   showAreas: boolean
+  /** Show read-only system calendar events in Today/Upcoming (phase 5, default on). */
+  showCalendarEvents: boolean
+}
+
+export type CalendarAvailability = "available" | "unsupported" | "unauthorized" | "unavailable-error"
+
+export interface CalendarState {
+  availability: CalendarAvailability
+  /** Local day key → events touching that day (sorted all-day first). */
+  eventsByDay: Record<string, CalendarEvent[]>
+  /** Last range end requested (rate-limit key). */
+  lastRangeEnd?: string
+  fetchedAt?: number
+  revision: number
+}
+
+export interface RemindersPreviewState {
+  availability: CalendarAvailability | "loading" | "error"
+  rows: { id: string; title: string; dueDate: number | null; dueHasTime: boolean; listTitle: string | null }[]
+  loadedAt: number
 }
 
 export interface AppStoreActions {
@@ -241,6 +269,23 @@ export interface AppStoreActions {
   /** Persists checklist order (drag or keyboard) in the checklist array. */
   reorderChecklist: (taskId: string, itemIds: string[]) => void
   setUiPrefs: (patch: Partial<UiPrefs>) => void
+  /** Sets light/dark/system; "system" follows prefers-color-scheme live. */
+  setThemePreference: (preference: ThemePreference) => void
+  /** Snapshot of the current calendar state (for UI reads). */
+  calendarState: () => CalendarState
+  /**
+   * Fetches system calendar events for today..lastDayKey (rate-limited, cached per
+   * range). Web/unsupported stays empty; permission-denied surfaces the marker.
+   */
+  refreshCalendarEvents: (lastDayKey: string) => Promise<void>
+  /** Snapshot of the reminder-import preview state. */
+  remindersPreviewState: () => RemindersPreviewState
+  /** Loads the read-only reminders preview (deduped against past imports). */
+  loadRemindersPreview: () => Promise<void>
+  /** Imports the given preview rows as Inbox tasks; returns the count created. */
+  importReminders: (ids: string[]) => number
+  /** Reminder external ids already imported (dedupe memory). */
+  externalImportedIds: () => Set<string>
   setMobileNavOpen: (open: boolean) => void
   /** Commits an open draft, flushes pending writes, and resolves true when all data is persisted. */
   flushForExit: () => Promise<boolean>

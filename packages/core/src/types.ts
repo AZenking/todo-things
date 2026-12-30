@@ -118,6 +118,8 @@ export type View =
   | { type: "tag"; tagId: string }
 
 export type Theme = "light" | "dark"
+/** Setting preference: explicit light/dark or follow the OS (phase 5). */
+export type ThemePreference = Theme | "system"
 
 export type SortOrders = Record<string, string[]>
 

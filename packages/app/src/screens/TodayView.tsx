@@ -10,6 +10,7 @@ import { headerDateText } from "@todo-things/core"
 import type { View } from "@todo-things/core"
 import { isEveningTask, isTodayTask, sortTasks } from "@todo-things/core"
 import { useAppStore } from "@/store"
+import { CalendarEventSection } from "@/components/CalendarEventSection"
 
 export function TodayView() {
   const tasks = useAppStore((state) => state.tasks)
@@ -36,6 +37,14 @@ export function TodayView() {
   const eveningWithDraft = draft && isEveningTask(draft, today) ? [...evening, draft] : evening
   const total = normalWithDraft.length + eveningWithDraft.length
 
+  // Today's calendar events share the Upcoming query cache (phase 5).
+  const uiPrefs = useAppStore((state) => state.uiPrefs)
+  const refreshCalendarEvents = useAppStore((state) => state.refreshCalendarEvents)
+  const showCalendar = uiPrefs.showCalendarEvents
+  useMemo(() => {
+    if (showCalendar) void refreshCalendarEvents(today)
+  }, [showCalendar, refreshCalendarEvents, today])
+
   return (
     <>
       <ViewHeader
@@ -53,6 +62,8 @@ export function TodayView() {
         />
       ) : (
         <>
+          {showCalendar && <CalendarEventSection dayKey={today} />}
+
           {normalWithDraft.length > 0 && (
             <TaskList tasks={normalWithDraft} view={view} groupKey="today" />
           )}

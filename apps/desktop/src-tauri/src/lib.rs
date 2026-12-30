@@ -1,8 +1,10 @@
+mod eventkit;
+
 use serde_json::{Map, Value as JsonValue};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex};
 use tauri::menu::{MenuBuilder, SubmenuBuilder};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -14,9 +16,6 @@ static EXIT_ALLOWED: AtomicBool = AtomicBool::new(false);
 /// exit drain (ARCHITECTURE §4.3) runs before anything is torn down.
 static EXIT_REQUESTED: AtomicBool = AtomicBool::new(false);
 
-/// Persisted global-shortcut string for the Quick Entry window. `None` = the default
-/// binding is still registered; `Some("")` = the user disabled the shortcut.
-static QUICK_ENTRY_SHORTCUT: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 const DEFAULT_QUICK_ENTRY_SHORTCUT: &str = "CmdOrCtrl+Shift+Space";
 
 /// Native-menu / global-shortcut / deep-link commands for the frontend, drained by the
@@ -499,6 +498,9 @@ pub fn run() {
             poll_exit_request,
             poll_app_commands,
             debug_log,
+            eventkit::calendar_availability,
+            eventkit::list_calendar_events,
+            eventkit::list_reminders,
             toggle_quick_entry,
             hide_quick_entry,
             quick_entry_saved,

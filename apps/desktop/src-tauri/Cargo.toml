@@ -27,4 +27,8 @@ rusqlite = { version = "0.40.2", features = ["bundled"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Keeps the process out of App Nap so reminder/quick-entry timers survive lock screen
 # and occluded windows (ARCHITECTURE §4.7: reminders only while the app runs).
-objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString"] }
+# READ-ONLY EventKit bindings: system calendar events + reminders (phase 5).
+objc2 = "0.6"
+block2 = "0.6"
+objc2-event-kit = { version = "0.3", features = ["EKEventStore", "EKEvent", "EKReminder", "EKCalendarItem", "EKCalendar", "EKTypes", "EKObject", "EKSource", "block2"] }
+objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "NSDate", "NSArray", "NSEnumerator", "NSPredicate", "NSObjCRuntime"] }

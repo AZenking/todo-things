@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Bell, Download, Info, Keyboard, Link2, Moon, RotateCcw, Sparkles, Sun, Upload } from "lucide-react"
+import { Bell, Download, Info, Keyboard, Link2, MonitorCog, Moon, RotateCcw, Sparkles, Sun, Upload } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -11,6 +11,7 @@ import { Button } from "@todo-things/ui"
 import { mobileSheetClass } from "@/components/dialogs/sheet"
 import { cn } from "@todo-things/ui"
 import { useAppStore, usePlatform } from "@/store"
+import { RemindersImportRow } from "@/components/dialogs/RemindersImportDialog"
 
 const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: "N", action: "新建任务" },
@@ -32,10 +33,10 @@ const ROW_CLASS = "flex min-h-11 items-center justify-between gap-2 rounded-md p
 const BUTTON_CLASS =
   "inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line px-2.5 text-[13px] text-ink outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 
-/** Settings dialog (phase 3): theme, sidebar sections, notifications, data, shortcuts. */
+/** Settings dialog (phases 3+5): theme, sidebar, calendar/reminders, notifications, data. */
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const theme = useAppStore((state) => state.theme)
-  const setTheme = useAppStore((state) => state.setTheme)
+  const themePreference = useAppStore((state) => state.themePreference)
+  const setThemePreference = useAppStore((state) => state.setThemePreference)
   const uiPrefs = useAppStore((state) => state.uiPrefs)
   const setUiPrefs = useAppStore((state) => state.setUiPrefs)
   const exportBackup = useAppStore((state) => state.exportBackup)
@@ -58,10 +59,10 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               <Button
                 type="button"
                 size="sm"
-                variant={theme === "light" ? "default" : "outline"}
-                aria-pressed={theme === "light"}
+                variant={themePreference === "light" ? "default" : "outline"}
+                aria-pressed={themePreference === "light"}
                 className="h-8 gap-1"
-                onClick={() => setTheme("light")}
+                onClick={() => setThemePreference("light")}
               >
                 <Sun className="size-3.5" strokeWidth={1.8} />
                 浅色
@@ -69,18 +70,29 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               <Button
                 type="button"
                 size="sm"
-                variant={theme === "dark" ? "default" : "outline"}
-                aria-pressed={theme === "dark"}
+                variant={themePreference === "dark" ? "default" : "outline"}
+                aria-pressed={themePreference === "dark"}
                 className="h-8 gap-1"
-                onClick={() => setTheme("dark")}
+                onClick={() => setThemePreference("dark")}
               >
                 <Moon className="size-3.5" strokeWidth={1.8} />
                 深色
               </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={themePreference === "system" ? "default" : "outline"}
+                aria-pressed={themePreference === "system"}
+                className="h-8 gap-1"
+                onClick={() => setThemePreference("system")}
+              >
+                <MonitorCog className="size-3.5" strokeWidth={1.8} />
+                跟随系统
+              </Button>
             </div>
           </div>
           <div className="text-[12px] leading-4 text-hint">
-            当前提供浅色/深色两态；跟随系统尚未支持。
+            「跟随系统」实时随系统深浅色切换。
           </div>
 
           <div className={SECTION_LABEL}>侧栏</div>
@@ -105,7 +117,24 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             />
           </label>
 
+          <label className={cn(ROW_CLASS, "cursor-pointer")}>
+            <span className="text-[14px]">显示系统日历事件</span>
+            <input
+              type="checkbox"
+              aria-label="显示系统日历事件"
+              checked={uiPrefs.showCalendarEvents}
+              onChange={(event) => setUiPrefs({ showCalendarEvents: event.target.checked })}
+              className="size-4 accent-[var(--accent)]"
+            />
+          </label>
+          <div className="text-[12px] leading-4 text-hint">
+            在今天/计划视图只读展示系统日历事件（不参与任务计数）。
+          </div>
+
           <QuickEntryRow />
+
+          <div className={SECTION_LABEL}>提醒事项</div>
+          <RemindersImportRow />
 
           <div className={SECTION_LABEL}>通知</div>
           <NotificationRow />

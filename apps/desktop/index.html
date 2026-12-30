@@ -9,9 +9,12 @@
     <title>Todo Things</title>
     <script>
       try {
-        if (localStorage.getItem("todo-things-v3-theme") === "dark") {
-          document.documentElement.classList.add("dark")
-        }
+        var pref = localStorage.getItem("todo-things-theme-preference")
+        var dark =
+          pref === "dark" ||
+          (pref === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ||
+          (pref === null && localStorage.getItem("todo-things-v3-theme") === "dark")
+        if (dark) document.documentElement.classList.add("dark")
       } catch (e) {}
     </script>
   </head>

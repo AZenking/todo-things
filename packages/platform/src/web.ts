@@ -133,6 +133,13 @@ export function createWebPlatform(options: PlatformOptions = {}): PlatformCapabi
         return null
       }
     },
+    // Web/PWA has no system calendar/reminder access: report availability, not errors.
+    async listCalendarEvents() {
+      return { availability: "unsupported" as const }
+    },
+    async listReminders() {
+      return { availability: "unsupported" as const }
+    },
     setSetting(key, value) {
       try {
         storage?.setItem(key, value)

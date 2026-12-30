@@ -1,5 +1,6 @@
 import type { Tag } from "@todo-things/core"
 import type { StoreContext } from "../context"
+import { applyInitialThemePreference } from "./preferences"
 import type { AppStoreActions, UiPrefs } from "../types"
 
 /** Tags without a saved order keep last position, ordered by name. */
@@ -13,14 +14,15 @@ function byTagOrder(a: Tag, b: Tag): number {
 function loadUiPrefs(ctx: StoreContext): UiPrefs {
   try {
     const raw = ctx.deps.platform.getSetting?.("todo-things-ui-prefs") ?? null
-    if (!raw) return { showTags: true, showAreas: true }
+    if (!raw) return { showTags: true, showAreas: true, showCalendarEvents: true }
     const parsed = JSON.parse(raw) as Partial<UiPrefs>
     return {
       showTags: parsed.showTags !== false,
       showAreas: parsed.showAreas !== false,
+      showCalendarEvents: parsed.showCalendarEvents !== false,
     }
   } catch {
-    return { showTags: true, showAreas: true }
+    return { showTags: true, showAreas: true, showCalendarEvents: true }
   }
 }
 
@@ -56,7 +58,9 @@ export function createInitializationActions(
           dbError: null,
           uiPrefs: loadUiPrefs(ctx),
         })
-        // Catch up due reminders and rebuild the schedule for the loaded state.
+        // Restore the stored theme preference (light/dark/system) and catch up due
+        // reminders + rebuild the reminder schedule for the loaded state.
+        applyInitialThemePreference(ctx)
         ctx.get().checkDueReminders()
       } catch (error) {
         ctx.set({

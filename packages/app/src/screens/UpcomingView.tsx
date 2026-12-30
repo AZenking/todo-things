@@ -9,6 +9,7 @@ import { fullDateText } from "@todo-things/core"
 import type { View } from "@todo-things/core"
 import { isUpcomingTask, sortTasks, upcomingDates } from "@todo-things/core"
 import { useAppStore } from "@/store"
+import { CalendarEventSection } from "@/components/CalendarEventSection"
 
 export function UpcomingView() {
   const tasks = useAppStore((state) => state.tasks)
@@ -19,6 +20,16 @@ export function UpcomingView() {
   const view = useMemo<View>(() => ({ type: "upcoming" }), [])
   const upcomingTasks = tasks.filter((task) => isUpcomingTask(task, today))
   const dates = upcomingDates(tasks, today)
+
+  // One query covers today..last Upcoming day; Today shares the cache.
+  const lastDay = dates.length > 0 ? dates[dates.length - 1]! : today
+  const refreshCalendarEvents = useAppStore((state) => state.refreshCalendarEvents)
+  const uiPrefs = useAppStore((state) => state.uiPrefs)
+  const calendarRevision = useAppStore((state) => state.calendar.revision)
+  void calendarRevision
+  useMemo(() => {
+    if (uiPrefs.showCalendarEvents) void refreshCalendarEvents(lastDay)
+  }, [refreshCalendarEvents, lastDay, uiPrefs.showCalendarEvents])
 
   return (
     <>
@@ -50,6 +61,9 @@ export function UpcomingView() {
                   <CalendarDays className="size-4 text-muted" strokeWidth={1.8} />
                   <span className="tabular-nums">{fullDateText(date, today)}</span>
                 </h2>
+                {uiPrefs.showCalendarEvents && (
+                  <CalendarEventSection dayKey={date} compact={index > 0} />
+                )}
                 <TaskList
                   tasks={dayTasks}
                   view={view}
