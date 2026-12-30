@@ -158,7 +158,7 @@ export interface AppStoreActions {
   completeTask: (id: string) => void
   cancelTask: (id: string) => void
   deleteTask: (id: string) => void
-  restoreTask: (id: string) => void
+  restoreTask: (id: string, options?: { silent?: boolean }) => void
   /**
    * Merges tasks created by another desktop window (Quick Entry) that wrote the same
    * SQLite database directly. No undo entry: the rows were persisted elsewhere; the

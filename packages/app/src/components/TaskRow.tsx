@@ -270,11 +270,12 @@ export function TaskRow({
           />
         ) : ghosted ? (
           // Fade-out seat: shows the finished state for ~2s before leaving the list.
+          // Clicking again cancels the completion and keeps the row open.
           <Checkbox
             checked
-            disabled
-            aria-label={`已完成：${task.title.trim() || "未命名任务"}`}
+            aria-label={`取消完成：${task.title.trim() || "未命名任务"}`}
             className="opacity-60"
+            onCheckedChange={() => restoreTask(task.id, { silent: true })}
           />
         ) : (
           <button

@@ -160,9 +160,10 @@ export function createTaskActions(
       )
     },
 
-    restoreTask: (id) => {
+    restoreTask: (id, options) => {
       const task = ctx.get().tasks.find((item) => item.id === id)
       if (!task || task.status === "open") return
+      clearCompletionGhost(ctx, id)
       const wasDeleted = task.status === "deleted"
       const nextStatus = wasDeleted ? (task.previousStatus ?? "open") : "open"
       const patch: Partial<Task> = wasDeleted
@@ -180,6 +181,7 @@ export function createTaskActions(
       applyTaskUpdate(ctx, id, patch, {
         undoLabel: wasDeleted ? "已恢复" : "已重新打开",
         description: task.title.trim() || undefined,
+        silent: options?.silent,
       })
       void spawnedCleanup.then(() => {
         void ctx.get().syncReminders()

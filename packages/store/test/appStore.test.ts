@@ -250,6 +250,19 @@ describe("autosave coordination", () => {
     expect(h.notices.at(-1)?.message).toBe("已撤销")
   })
 
+  it("clicking a ghosted row's checkbox restores it and clears the ghost", async () => {
+    h = createHarness({ tasks: [makeTask()] })
+    await h.store.getState().initialize()
+    h.store.getState().completeTask("t1")
+    await settle()
+    h.store.getState().restoreTask("t1", { silent: true })
+    await settle()
+    expect(h.store.getState().tasks[0]?.status).toBe("open")
+    expect(h.storage.tasks.get("t1")?.status).toBe("open")
+    expect(h.store.getState().completionGhosts["t1"]).toBeUndefined()
+    expect(h.notices.some((notice) => notice.message.includes("已重新打开"))).toBe(false)
+  })
+
   it("batch completion registers a ghost per task and stays silent", async () => {
     h = createHarness({
       tasks: [makeTask({ id: "a1" }), makeTask({ id: "a2", order: 1 })],
