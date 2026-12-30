@@ -61,7 +61,7 @@ function FloatingNewButton() {
       type="button"
       aria-label="新建任务"
       onClick={() => newTask()}
-      className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-5 z-30 inline-flex size-[52px] items-center justify-center rounded-full bg-button text-on-button shadow-[0_4px_16px_rgb(23_91_181_/_30%)] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition-transform duration-100 ease-[var(--ease-out)] active:scale-[0.97] md:hidden"
+      className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-5 z-30 inline-flex size-[52px] items-center justify-center rounded-full bg-button text-on-button shadow-[0_4px_16px_rgb(23_91_181_/_30%)] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-95 md:hidden"
     >
       <Plus className="size-[26px]" strokeWidth={1.8} />
     </button>
