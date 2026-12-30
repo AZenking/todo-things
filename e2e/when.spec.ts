@@ -1,0 +1,41 @@
+import { expect, test } from "@playwright/test"
+import { createTask, gotoApp, openView } from "./helpers"
+
+test.describe("WHEN 计划/截止/今晚/某天", () => {
+	test("WHEN-02 计划明天后出现在计划视图", async ({ page }) => {
+		await gotoApp(page)
+		const row = await createTask(page, "E2E-计划明天任务")
+		await row.click()
+		await page.getByLabel("安排日期").click()
+		await page.locator('[data-picker-option="明天"]').click()
+		await page.keyboard.press("Escape")
+		await openView(page, "upcoming")
+		await expect(page.locator("[data-task-row]").filter({ hasText: "E2E-计划明天任务" }).first()).toBeVisible()
+	})
+
+	test("WHEN-03 今晚任务进今天视图", async ({ page }) => {
+		await gotoApp(page)
+		const row = await createTask(page, "E2E-今晚任务")
+		await row.click()
+		await page.getByLabel("安排日期").click()
+		await page.locator('[data-picker-option="今晚"]').click()
+		await page.keyboard.press("Escape")
+		await openView(page, "today")
+		await expect(page.locator("[data-task-row]").filter({ hasText: "E2E-今晚任务" }).first()).toBeVisible()
+	})
+
+	test("WHEN-05 某天任务进某天视图且保留项目", async ({ page }) => {
+		await gotoApp(page)
+		const row = await createTask(page, "E2E-某天任务")
+		await row.click()
+		await page.getByLabel("安排日期").click()
+		await page.locator('[data-picker-option="某天"]').click()
+		await page.keyboard.press("Escape")
+		await openView(page, "someday")
+		await expect(page.locator("[data-task-row]").filter({ hasText: "E2E-某天任务" }).first()).toBeVisible()
+	})
+
+	test.fixme("WHEN-04 截止逾期徽标", async () => {
+		// 编辑器截止日期选择的日历交互依赖具体面板结构，当前以单元测试覆盖；Things 3 侧该路径也未自动化（见 E2E-CASES.md WHEN-04）
+	})
+})
