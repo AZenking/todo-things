@@ -1,4 +1,4 @@
-import type { Tag } from "@todo-things/core"
+import { clearDeadlineOnlyOrganized, type Tag } from "@todo-things/core"
 import type { StoreContext } from "../context"
 import { applyInitialThemePreference } from "./preferences"
 import type { AppStoreActions, UiPrefs } from "../types"
@@ -53,6 +53,14 @@ export function createInitializationActions(
         if (!snapshot.seeded && (await ctx.deps.shouldAutoSeed())) {
           await ctx.deps.storage.seed(ctx.deps.seed())
           snapshot = await ctx.deps.storage.load()
+        }
+        // 一次性迁移：旧版 setDeadline 误写的 deadline-only organized 任务回归收件箱。
+        const normalized = clearDeadlineOnlyOrganized(snapshot.tasks)
+        if (normalized.changedIds.length > 0) {
+          const patched = new Map(normalized.tasks.map((task) => [task.id, task]))
+          const changedTasks = normalized.changedIds.map((id) => patched.get(id)!)
+          await ctx.deps.storage.transaction((tx) => tx.putTasks(changedTasks))
+          snapshot = { ...snapshot, tasks: normalized.tasks }
         }
         ctx.coordinator.prime(snapshot)
         ctx.set({

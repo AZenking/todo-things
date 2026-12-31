@@ -322,12 +322,8 @@ export function createTaskActions(
     setDeadline: (id, date) => {
       const today = ctx.get().today
       const label = date ? `截止日期已设为${dateText(date, today)}` : "已清除截止日期"
-      return applyTaskUpdate(
-        ctx,
-        id,
-        { deadlineDate: date, organized: true },
-        { undoLabel: label, requireTitle: true },
-      )
+      // 截止日期不改变收件箱归属（主人裁定 2026-12-31）：不动 organized。
+      return applyTaskUpdate(ctx, id, { deadlineDate: date }, { undoLabel: label, requireTitle: true })
     },
 
     moveTask: (id, projectId) => {

@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest"
 import {
   clone,
   createSeedData,
+  isInboxTask,
+  isTodayTask,
   type Project,
   type RepeatRule,
   type SeedData,
@@ -971,6 +973,52 @@ describe("repetition and reminders", () => {
     await settle()
     expect(h.storage.tasks.get("del1")?.reminder).toBeNull()
     expect(h.store.getState().tasks.filter((task) => task.spawnedFromId === "del1")).toHaveLength(0)
+  })
+
+  it("a deadline never moves an inbox task out of the inbox (主人裁定 2026-12-31)", async () => {
+    h = createHarness({ tasks: [makeTask({ id: "d1", title: "收件箱加截止" })] })
+    await h.store.getState().initialize()
+    h.store.getState().setDeadline("d1", TODAY)
+    await settle()
+    const task = h.store.getState().tasks.find((item) => item.id === "d1")!
+    expect(task.deadlineDate).toBe(TODAY)
+    expect(task.organized).toBeFalsy()
+    expect(isInboxTask(task)).toBe(true)
+    // 到期截止同时按现有规则进 Today；清除截止后仍是收件箱任务。
+    expect(isTodayTask(task, TODAY)).toBe(true)
+    expect(h.storage.tasks.get("d1")?.deadlineDate).toBe(TODAY)
+    expect(h.storage.tasks.get("d1")?.organized).toBeFalsy()
+    h.store.getState().setDeadline("d1", null)
+    await settle()
+    expect(h.store.getState().tasks.find((item) => item.id === "d1")!.deadlineDate).toBeNull()
+    expect(isInboxTask(h.store.getState().tasks.find((item) => item.id === "d1")!)).toBe(true)
+  })
+
+  it("initialize migrates legacy deadline-only organized rows back to the inbox", async () => {
+    h = createHarness({
+      tasks: [
+        makeTask({ id: "legacy", title: "旧bug受害", organized: true, deadlineDate: TODAY }),
+        // 显式「随时」（organized、无截止）不受迁移影响。
+        makeTask({ id: "anytime", title: "显式随时", organized: true }),
+        // 项目任务带截止不受影响；某天任务不受影响；已完成的不迁移。
+        makeTask({ id: "projected", title: "项目任务", projectId: "p1", organized: true, deadlineDate: TODAY }),
+        makeTask({ id: "parked", title: "某天", someday: true, organized: true, deadlineDate: TODAY }),
+        makeTask({ id: "done", title: "已完成", status: "completed", organized: true, deadlineDate: TODAY }),
+      ],
+      projects: [{ id: "p1", name: "工作", notes: "", areaId: null, tagIds: [], order: 0, createdAt: NOW }],
+    })
+    await h.store.getState().initialize()
+    await settle()
+    const byId = (id: string) => h.store.getState().tasks.find((task) => task.id === id)!
+    expect(byId("legacy").organized).toBeFalsy()
+    expect(isInboxTask(byId("legacy"))).toBe(true)
+    expect(h.storage.tasks.get("legacy")?.organized).toBeFalsy()
+    // 未变更的任务不被重写。
+    expect(byId("anytime").organized).toBe(true)
+    expect(h.storage.tasks.get("anytime")?.organized).toBe(true)
+    expect(byId("projected").organized).toBe(true)
+    expect(byId("parked").organized).toBe(true)
+    expect(byId("done").organized).toBe(true)
   })
 
   it("reports a spawn write failure and retries from the notice", async () => {

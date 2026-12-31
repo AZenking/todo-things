@@ -77,10 +77,19 @@ test.describe("TASK 新建与编辑", () => {
 		await gotoApp(page)
 		const first = await createTask(page, "E2E-单击行A")
 		const second = await createTask(page, "E2E-单击行B")
-		// 单击第一行：聚焦落行，无选中态、无编辑器
+		// 单击第一行：聚焦落行且有焦点高亮（背景色变化），无选中态、无编辑器
 		await first.click()
 		await expect(first).toBeFocused()
 		await expect(first).not.toHaveAttribute("data-selected")
+		await expect(page.getByLabel("任务标题")).toHaveCount(0)
+		const focusedBg = await first.evaluate((el) => getComputedStyle(el).backgroundColor)
+		const idleBg = await second.evaluate((el) => getComputedStyle(el).backgroundColor)
+		expect(focusedBg).not.toBe(idleBg)
+		// 高亮跟随焦点转移
+		await second.click()
+		await expect(second).toBeFocused()
+		const nowFocusedBg = await second.evaluate((el) => getComputedStyle(el).backgroundColor)
+		expect(nowFocusedBg).not.toBe(idleBg)
 		await expect(page.getByLabel("任务标题")).toHaveCount(0)
 		// 编辑器开着时单击另一行：关闭编辑器，不展开新行
 		// （编辑期间其余行是 aria-disabled 的 dnd-kit 行，用 force 跳过可点性检查）

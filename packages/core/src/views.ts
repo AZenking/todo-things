@@ -45,8 +45,39 @@ export function isEveningTask(task: Task, today: string): boolean {
   return isOpen(task) && task.evening && task.plannedDate === today
 }
 
+/**
+ * 组织化只由归属决定（主人裁定 2026-12-31）：项目/领域、计划日、某天、显式「随时」。
+ * 仅设截止日期不移出收件箱（Things 3 同：deadline 不改变归属，仅按日期规则进
+ * Today/Upcoming 等视图）。
+ */
 export function isOrganized(task: Task): boolean {
-  return task.organized || !!task.projectId || !!task.plannedDate || !!task.deadlineDate || task.someday
+  return task.organized || !!task.projectId || !!task.plannedDate || task.someday
+}
+
+/**
+ * 一次性加载规范化（截止日期 bug 修复）：旧版 setDeadline 会把收件箱任务写成
+ * organized=true，这里把「无项目/领域/计划日/某天、仅有截止日期」的存量任务清回
+ * 未组织化。显式移到「随时」的任务没有截止日期，不受影响（有截止日期的显式随时
+ * 与 bug 写入字段相同，按主人指示以截止日期为判定）。
+ */
+export function clearDeadlineOnlyOrganized(tasks: Task[]): { tasks: Task[]; changedIds: string[] } {
+  const changedIds: string[] = []
+  const next = tasks.map((task) => {
+    if (
+      task.status === "open" &&
+      task.organized &&
+      !task.projectId &&
+      !task.areaId &&
+      !task.plannedDate &&
+      !task.someday &&
+      !!task.deadlineDate
+    ) {
+      changedIds.push(task.id)
+      return { ...task, organized: false }
+    }
+    return task
+  })
+  return { tasks: next, changedIds }
 }
 
 export function isInboxTask(task: Task): boolean {

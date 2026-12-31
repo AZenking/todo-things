@@ -303,7 +303,9 @@ export function TaskRow({
       onKeyDown={handleKeyDown}
       className={cn(
         "group flex min-h-[52px] items-start rounded-md py-2.5 outline-none md:min-h-[28px] md:py-0",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        // 单击/键盘 ↑↓ 落焦点即有背景高亮（主人裁定 2026-12-31）；keyboard focus
+        // 另有 focus-visible 描边。多选选中仍是 bg-selected，两者可叠加。
+        "focus:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         isOpenTask && "cursor-default hover:bg-hover",
         selected && "bg-selected",
       )}

@@ -3,6 +3,7 @@ import type { Area, Heading, Project, SortOrders, Task, View } from "../src/type
 import {
   areaProgress,
   blockReorder,
+  clearDeadlineOnlyOrganized,
   effectiveAreaId,
   effectiveTagIds,
   isAnytimeTask,
@@ -72,6 +73,8 @@ describe("view membership", () => {
     expect(isInboxTask(task({ tagIds: ["x"], notes: "note" }))).toBe(true)
     expect(isInboxTask(task({ organized: true }))).toBe(false)
     expect(isInboxTask(task({ projectId: "p1" }))).toBe(false)
+    // 仅有截止日期不移出收件箱（主人裁定 2026-12-31）。
+    expect(isInboxTask(task({ deadlineDate: "2024-03-09" }))).toBe(true)
     expect(isInboxTask(task({ status: "completed" }))).toBe(false)
   })
 
@@ -300,6 +303,37 @@ describe("blockReorder (multi-select drag)", () => {
     expect(blockReorder(["a", "b", "c"], ["a"], "zzz")).toBeNull() // target not in list
     expect(blockReorder(["a", "b", "c"], [], "a")).toBeNull() // empty group
     expect(blockReorder(["a", "b", "c"], ["a", "zzz"], "b")).toBeNull() // group id missing
+  })
+})
+
+describe("deadline does not organize the inbox (主人裁定 2026-12-31)", () => {
+  it("a deadline-only task stays in the inbox and still reaches Today/Upcoming by date", () => {
+    const inboxDeadline = task({ id: "a", deadlineDate: TODAY })
+    expect(isInboxTask(inboxDeadline)).toBe(true)
+    expect(isTodayTask(inboxDeadline, TODAY)).toBe(true)
+    const future = task({ id: "b", deadlineDate: "2024-03-15" })
+    expect(isInboxTask(future)).toBe(true)
+    expect(isUpcomingTask(future, TODAY)).toBe(true)
+    // 未来截止不进随时；到期后进 Today 与随时（repo 规则不变）。
+    expect(isAnytimeTask(future, TODAY)).toBe(false)
+    expect(isAnytimeTask(inboxDeadline, TODAY)).toBe(true)
+  })
+
+  it("clearDeadlineOnlyOrganized repairs legacy rows and preserves explicit containers", () => {
+    const legacy = task({ id: "l", organized: true, deadlineDate: TODAY })
+    const anytime = task({ id: "a", organized: true })
+    const projected = task({ id: "p", projectId: "p1", organized: true, deadlineDate: TODAY })
+    const parked = task({ id: "s", someday: true, organized: true, deadlineDate: TODAY })
+    const done = task({ id: "d", status: "completed", organized: true, deadlineDate: TODAY })
+    const { tasks, changedIds } = clearDeadlineOnlyOrganized([legacy, anytime, projected, parked, done])
+    expect(changedIds).toEqual(["l"])
+    expect(tasks.find((item) => item.id === "l")!.organized).toBe(false)
+    // 其余原样返回（同一引用，避免无谓重写）。
+    expect(tasks.find((item) => item.id === "a")).toBe(anytime)
+    expect(tasks.find((item) => item.id === "p")).toBe(projected)
+    expect(tasks.find((item) => item.id === "s")).toBe(parked)
+    expect(tasks.find((item) => item.id === "d")).toBe(done)
+    expect(clearDeadlineOnlyOrganized([anytime]).changedIds).toEqual([])
   })
 })
 
