@@ -13,15 +13,26 @@
     "windows": [
       {
         "label": "main",
-        "title": "Todo Things",
+        "title": "",
         "width": 1000,
         "height": 700,
         "minWidth": 760,
-        "minHeight": 520
+        "minHeight": 520,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
       }
     ],
     "security": {
       "csp": null
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "todo-things"
+        ]
+      }
     }
   },
   "bundle": {

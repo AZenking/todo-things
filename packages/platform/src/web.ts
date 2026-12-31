@@ -1,5 +1,6 @@
 import type { Theme } from "@todo-things/core"
 import { THEME_STORAGE_KEY, type PlatformCapabilities } from "./types"
+import { createTimerReminderScheduler } from "./reminders"
 
 type ThemeStorage = Pick<Storage, "getItem" | "setItem">
 type ThemeDocument = Pick<Document, "documentElement">
@@ -71,16 +72,51 @@ export function createWebPlatform(options: PlatformOptions = {}): PlatformCapabi
         win.removeEventListener("focus", listener)
       }
     },
-    downloadFile(filename, content, mimeType = "application/json") {
-      if (!doc || !win || typeof URL === "undefined" || typeof Blob === "undefined") return
+    async saveTextFile(filename, content, mimeType = "application/json") {
+      if (!doc || !win || typeof URL === "undefined" || typeof Blob === "undefined") return false
       const docWithApis = doc.documentElement.ownerDocument
-      if (!docWithApis) return
+      if (!docWithApis) return false
       const url = URL.createObjectURL(new Blob([content], { type: mimeType }))
       const anchor = docWithApis.createElement("a")
       anchor.href = url
       anchor.download = filename
       anchor.click()
       URL.revokeObjectURL(url)
+      return true
+    },
+    async pickTextFile(options) {
+      if (!doc || !doc.documentElement.ownerDocument) return null
+      const docWithApis = doc.documentElement.ownerDocument
+      const input = docWithApis.createElement("input")
+      input.type = "file"
+      input.accept = ".json,application/json"
+      input.style.display = "none"
+      const promise = new Promise<{ name: string; content: string } | null>((resolve, reject) => {
+        let settled = false
+        const finish = (settle: () => void) => {
+          if (settled) return
+          settled = true
+          input.remove()
+          settle()
+        }
+        input.addEventListener("change", () => {
+          const file = input.files?.[0]
+          if (!file) return finish(() => resolve(null))
+          const maxBytes = options?.maxBytes
+          if (maxBytes !== undefined && file.size > maxBytes) {
+            return finish(() => reject(new Error(`备份文件超过大小限制（${maxBytes} 字节）`)))
+          }
+          file
+            .text()
+            .then((content) => finish(() => resolve({ name: file.name, content })))
+            .catch(() => finish(() => resolve(null)))
+        })
+        // Cancel fires no change event; `cancel` covers browsers that emit it.
+        input.addEventListener("cancel", () => finish(() => resolve(null)))
+        docWithApis.body.appendChild(input)
+        input.click()
+      })
+      return promise
     },
     scheduleTimeout(handler, timeout) {
       if (win) return win.setTimeout(handler, timeout)
@@ -90,5 +126,52 @@ export function createWebPlatform(options: PlatformOptions = {}): PlatformCapabi
       if (win) win.clearTimeout(handle)
       else clearTimeout(handle)
     },
+    getSetting(key) {
+      try {
+        return storage?.getItem(key) ?? null
+      } catch {
+        return null
+      }
+    },
+    // Web/PWA has no system calendar/reminder access: report availability, not errors.
+    async listCalendarEvents() {
+      return { availability: "unsupported" as const }
+    },
+    async listReminders() {
+      return { availability: "unsupported" as const }
+    },
+    setSetting(key, value) {
+      try {
+        storage?.setItem(key, value)
+      } catch {
+        // A failed pref write is cosmetic only.
+      }
+    },
+    reminders: createTimerReminderScheduler({
+      storage,
+      window: win,
+      // Browser notifications fire only while the page is open (R05 limitation).
+      canPresent: () => typeof Notification !== "undefined",
+      present: async (item) => {
+        if (typeof Notification === "undefined") return
+        new Notification(item.title, { body: item.body, tag: item.key })
+      },
+      permission() {
+        if (typeof Notification === "undefined") return "unsupported"
+        return Notification.permission === "granted"
+          ? "granted"
+          : Notification.permission === "denied"
+            ? "denied"
+            : "prompt"
+      },
+      async requestPermission() {
+        if (typeof Notification === "undefined") return "unsupported"
+        try {
+          return (await Notification.requestPermission()) === "granted" ? "granted" : "denied"
+        } catch {
+          return "denied"
+        }
+      },
+    }),
   }
 }

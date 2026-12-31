@@ -9,7 +9,13 @@ export function createNavigationActions(
   | "toggleAnytimeExpanded"
   | "clearFocusProjectTitle"
   | "openMoveDialog"
+  | "openConvertDialog"
+  | "closeConvertDialog"
+  | "openSettings"
+  | "closeSettings"
   | "closeMoveDialog"
+  | "openTagManager"
+  | "closeTagManager"
   | "openHeadingDialog"
   | "closeHeadingDialog"
   | "openSearch"
@@ -30,6 +36,15 @@ export function createNavigationActions(
         editingId: null,
         editorError: null,
         mobileNavOpen: false,
+        // Selection is scoped to a view: navigating clears it (PRD R04).
+        // 活动任务同样只属于当前视图（主人裁定 2026-12-31）。
+        activeTaskId: null,
+        selection: [],
+        selectionAnchorId: null,
+        multiSelect: false,
+        visibleOrder: [],
+        visibleOrderMap: {},
+        convertDialogTaskId: null,
       })
       return true
     },
@@ -42,8 +57,15 @@ export function createNavigationActions(
 
     clearFocusProjectTitle: () => ctx.set({ focusProjectTitleId: null }),
 
-    openMoveDialog: (taskId) => ctx.set({ moveDialogTaskId: taskId }),
-    closeMoveDialog: () => ctx.set({ moveDialogTaskId: null }),
+    openMoveDialog: (taskIds) =>
+      ctx.set({ moveDialogTaskIds: Array.isArray(taskIds) ? taskIds : [taskIds] }),
+    closeMoveDialog: () => ctx.set({ moveDialogTaskIds: [] }),
+    openConvertDialog: (taskId) => ctx.set({ convertDialogTaskId: taskId }),
+    closeConvertDialog: () => ctx.set({ convertDialogTaskId: null }),
+    openSettings: () => ctx.set({ settingsOpen: true }),
+    closeSettings: () => ctx.set({ settingsOpen: false }),
+    openTagManager: () => ctx.set({ tagManagerOpen: true }),
+    closeTagManager: () => ctx.set({ tagManagerOpen: false }),
     openHeadingDialog: (state) => ctx.set({ headingDialog: state }),
     closeHeadingDialog: () => ctx.set({ headingDialog: null }),
     openSearch: () => ctx.set({ searchOpen: true }),

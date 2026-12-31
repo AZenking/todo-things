@@ -13,6 +13,8 @@ export interface ApplyTaskUpdateOptions {
   undoLabel: string
   description?: string
   requireTitle?: boolean
+  /** Skip the undo toast while keeping the undo record (e.g. silent completion). */
+  silent?: boolean
 }
 
 /** Applies a discrete task update, queues the write, and only confirms with an undo toast after storage commits. */
@@ -52,7 +54,7 @@ export function applyTaskUpdate(
     if (after.selectedId === id) ctx.set({ selectedId: null })
   }
   void write.then((ok) => {
-    if (!ok) return
+    if (!ok || options.silent) return
     ctx.notify({
       type: "info",
       message: options.undoLabel,
@@ -168,6 +170,7 @@ export function createEditingActions(
       let organized = false
 
       const view: View = state.view
+      let areaId: string | null = options.areaId ?? null
       switch (view.type) {
         case "today":
           plannedDate = today
@@ -187,6 +190,12 @@ export function createEditingActions(
           headingId = options.headingId ?? null
           organized = true
           break
+        case "area":
+          areaId = view.areaId
+          organized = true
+          break
+        case "tag":
+          break
         case "inbox":
           break
         case "upcoming":
@@ -199,12 +208,17 @@ export function createEditingActions(
       const now = ctx.deps.now()
       const draft: Task = {
         id: ctx.deps.newId(),
-        title: "",
+        title: options.title ?? "",
         notes: "",
         checklist: [],
         tagIds: [],
         projectId,
+        areaId,
         headingId,
+        repeatRule: null,
+        repeatOriginId: null,
+        spawnedFromId: null,
+        reminder: null,
         plannedDate,
         deadlineDate: null,
         evening,

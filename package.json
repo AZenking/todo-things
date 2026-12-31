@@ -12,10 +12,12 @@
     "build:web": "turbo run build --filter=@todo-things/web",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:e2e": "pnpm build:web && playwright test",
     "desktop:tauri": "pnpm --filter @todo-things/desktop tauri dev",
     "desktop:bundle": "pnpm --filter @todo-things/desktop tauri build"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "turbo": "^2.5.6"
   }
 }

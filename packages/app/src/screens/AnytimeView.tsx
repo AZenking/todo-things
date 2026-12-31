@@ -1,17 +1,26 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { EmptyState } from "@/components/EmptyState"
 import { NewTaskGhost } from "@/components/NewTaskGhost"
+import { TagFilterRow } from "@/components/TagFilterRow"
 import { TaskList } from "@/components/TaskList"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon, ProgressRing } from "@todo-things/ui"
 import type { Task, View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
-import { isAnytimeTask, projectProgress, sortTasks } from "@todo-things/core"
+import {
+  areaProgress,
+  filterTasksByEffectiveTag,
+  isAnytimeTask,
+  projectProgress,
+  sortTasks,
+  viewFilterTagIds,
+} from "@todo-things/core"
 import { useAppStore } from "@/store"
 
 interface AnyGroup {
   key: string
   projectId: string | null
+  areaId: string | null
   name: string
   tasks: Task[]
   isProject: boolean
@@ -26,16 +35,47 @@ export function AnytimeView() {
   const editingId = useAppStore((state) => state.editingId)
   const today = useAppStore((state) => state.today)
   const sortOrders = useAppStore((state) => state.sortOrders)
+  // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
+  const completionGhosts = useAppStore((state) => state.completionGhosts)
   const expandedAnytime = useAppStore((state) => state.expandedAnytime)
   const toggleAnytimeExpanded = useAppStore((state) => state.toggleAnytimeExpanded)
   const navigate = useAppStore((state) => state.navigate)
   const newTask = useAppStore((state) => state.newTask)
+  const tags = useAppStore((state) => state.tags)
+  const areas = useAppStore((state) => state.areas)
+  const [filterTagId, setFilterTagId] = useState<string | null>(null)
+  const filtered = filterTagId !== null
 
   const view = useMemo<View>(() => ({ type: "anytime" }), [])
-  const actionable = tasks.filter((task) => isAnytimeTask(task, today))
+  const actionableBase = tasks.filter(
+    (task) => isAnytimeTask(task, today) || completionGhosts[task.id] === true,
+  )
+  const chipIds = viewFilterTagIds(actionableBase, projects, areas, tags)
+  const filterTags = tags.filter((tag) => chipIds.includes(tag.id))
+  // Filter before grouping so counts, progress and empty groups all follow the filter.
+  const actionable = filterTasksByEffectiveTag(actionableBase, filterTagId, projects, areas)
   const draftProjectId = draft ? (draft.projectId ?? null) : undefined
+  const draftAreaId = draft ? (draft.areaId ?? null) : undefined
 
   const groups: AnyGroup[] = []
+  for (const area of areas) {
+    const base = sortTasks(
+      actionable.filter((task) => !task.projectId && task.areaId === area.id),
+      `anytime:area:${area.id}`,
+      sortOrders,
+    )
+    if (base.length === 0) continue
+    groups.push({
+      key: `area:${area.id}`,
+      projectId: null,
+      areaId: area.id,
+      name: area.name.trim() || "新建领域",
+      tasks: base,
+      isProject: false,
+      totalOpenInProject: base.length,
+      progress: areaProgress(tasks, area.id, projects),
+    })
+  }
   for (const project of projects) {
     const base = sortTasks(
       actionable.filter((task) => task.projectId === project.id),
@@ -51,6 +91,7 @@ export function AnytimeView() {
     groups.push({
       key: project.id,
       projectId: project.id,
+      areaId: null,
       name: project.name.trim() || "新建项目",
       tasks: items,
       isProject: true,
@@ -60,11 +101,11 @@ export function AnytimeView() {
   }
 
   const uncategorizedBase = sortTasks(
-    actionable.filter((task) => !task.projectId),
+    actionable.filter((task) => !task.projectId && !task.areaId),
     "anytime:none",
     sortOrders,
   )
-  const draftUncategorized = draft && !draftProjectId ? draft : null
+  const draftUncategorized = draft && !draftProjectId && !draftAreaId ? draft : null
   const uncategorized = draftUncategorized
     ? [...uncategorizedBase, draftUncategorized]
     : uncategorizedBase
@@ -72,6 +113,7 @@ export function AnytimeView() {
     groups.push({
       key: "none",
       projectId: null,
+      areaId: null,
       name: "未归类",
       tasks: uncategorized,
       isProject: false,
@@ -86,11 +128,13 @@ export function AnytimeView() {
         title="随时"
       />
 
+      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
+
       {groups.length === 0 ? (
         <EmptyState
           icon={<NavIcon name="anytime" size={32} />}
-          title="暂时没有可执行的任务"
-          action={{ label: "新建任务", onClick: () => newTask() }}
+          title={filtered ? "没有带该标签的任务" : "暂时没有可执行的任务"}
+          action={filtered ? undefined : { label: "新建任务", onClick: () => newTask() }}
         />
       ) : (
         <div>
@@ -125,6 +169,20 @@ export function AnytimeView() {
                         {group.name}
                       </span>
                     </button>
+                  ) : group.areaId ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate({ type: "area", areaId: group.areaId! })}
+                      className="flex min-h-11 max-w-full items-center gap-2 rounded-md text-left text-[16px] font-bold leading-6 text-ink outline-none hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-[21px]"
+                    >
+                      <ProgressRing
+                        done={group.progress?.done ?? 0}
+                        total={group.progress?.total ?? 0}
+                        size={16}
+                        className="text-accent"
+                      />
+                      <span className="break-words [overflow-wrap:anywhere]">{group.name}</span>
+                    </button>
                   ) : (
                     <span className="flex min-h-11 items-center text-[16px] font-bold leading-6 md:min-h-[21px]">
                       {group.name}
@@ -135,7 +193,13 @@ export function AnytimeView() {
                 {empty ? (
                   <NewTaskGhost
                     label="新建待办事项"
-                    onClick={() => newTask({ projectId: group.projectId })}
+                    onClick={() =>
+                      group.projectId
+                        ? newTask({ projectId: group.projectId })
+                        : group.areaId
+                          ? newTask({ areaId: group.areaId })
+                          : newTask()
+                    }
                   />
                 ) : (
                   <>
@@ -143,6 +207,7 @@ export function AnytimeView() {
                       tasks={displayed}
                       view={view}
                       groupKey={`anytime:${group.key}`}
+                      dragDisabled={filtered}
                     />
                     {group.tasks.length > 3 && (
                       <button

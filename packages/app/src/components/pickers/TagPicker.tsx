@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from "react"
-import { Check, Plus } from "lucide-react"
+import { Check, Plus, Settings2 } from "lucide-react"
 import {
   Command,
   CommandEmpty,
@@ -7,9 +7,12 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
 } from "@todo-things/ui"
+import { TagDot } from "@todo-things/ui"
 import { ResponsiveOverlay } from "@/components/pickers/ResponsiveOverlay"
 import type { Task } from "@todo-things/core"
+import { cn } from "@todo-things/ui"
 import { useAppStore } from "@/store"
 
 export function TagPicker({
@@ -25,8 +28,9 @@ export function TagPicker({
 }) {
   const [query, setQuery] = useState("")
   const tags = useAppStore((state) => state.tags)
-  const toggleTaskTag = useAppStore((state) => state.toggleTaskTag)
-  const createTagAndToggle = useAppStore((state) => state.createTagAndToggle)
+  const setTaskOwnTag = useAppStore((state) => state.setTaskOwnTag)
+  const createTagAndSet = useAppStore((state) => state.createTagAndSet)
+  const openTagManager = useAppStore((state) => state.openTagManager)
 
   useEffect(() => {
     if (!open) setQuery("")
@@ -54,15 +58,23 @@ export function TagPicker({
           <CommandEmpty>没有匹配的标签</CommandEmpty>
           <CommandGroup>
             {tags.map((tag) => {
+              // Single-select (owner decision): one own tag; clicking it again clears.
               const selected = task.tagIds.includes(tag.id)
               return (
                 <CommandItem
                   key={tag.id}
                   value={tag.name}
-                  onSelect={() => toggleTaskTag(task.id, tag.id)}
-                  className="min-h-11 md:min-h-8"
+                  onSelect={() => {
+                    setTaskOwnTag(task.id, selected ? null : tag.id)
+                    // Single pick: close so the trigger swap never leaves a stuck popover.
+                    onOpenChange(false)
+                  }}
+                  data-checked={selected || undefined}
+                  aria-checked={selected}
+                  className={cn("min-h-11 md:min-h-8", selected && "bg-selected")}
                 >
-                  <span className="truncate">#{tag.name}</span>
+                  <TagDot color={tag.color} />
+                  <span className="truncate">{tag.name}</span>
                   {selected && <Check className="ml-auto size-4 text-accent" strokeWidth={2.2} />}
                 </CommandItem>
               )
@@ -71,8 +83,9 @@ export function TagPicker({
               <CommandItem
                 value={`创建 ${trimmed}`}
                 onSelect={() => {
-                  void createTagAndToggle(task.id, trimmed)
+                  void createTagAndSet(task.id, trimmed)
                   setQuery("")
+                  onOpenChange(false)
                 }}
                 className="min-h-11 md:min-h-8"
               >
@@ -82,6 +95,21 @@ export function TagPicker({
                 </span>
               </CommandItem>
             )}
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup>
+            <CommandItem
+              value="管理标签"
+              onSelect={() => {
+                onOpenChange(false)
+                openTagManager()
+              }}
+              className="min-h-11 text-muted md:min-h-8"
+              data-testid="manage-tags-entry"
+            >
+              <Settings2 className="size-4" strokeWidth={1.8} />
+              <span>管理标签…</span>
+            </CommandItem>
           </CommandGroup>
         </CommandList>
       </Command>

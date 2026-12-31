@@ -8,6 +8,14 @@ const host = process.env.TAURI_DEV_HOST
 // Desktop shell: no Service Worker / PWA plugin. Tauri owns the native window.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      input: {
+        main: path.resolve(import.meta.dirname, "index.html"),
+        "quick-entry": path.resolve(import.meta.dirname, "quick-entry.html"),
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "../../packages/app/src"),

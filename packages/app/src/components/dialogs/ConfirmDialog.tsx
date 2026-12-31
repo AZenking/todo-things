@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useEffect, useRef } from "react"
 import { Button } from "@todo-things/ui"
 import {
   Dialog,
@@ -16,12 +16,31 @@ export function ConfirmDialog() {
   const confirmDialog = useAppStore((state) => state.confirmDialog)
   const closeConfirm = useAppStore((state) => state.closeConfirm)
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const confirmedRef = useRef(false)
+
+  useEffect(() => {
+    confirmedRef.current = false
+  }, [confirmDialog])
+
+  const cancel = () => {
+    const config = confirmDialog
+    closeConfirm()
+    config?.onCancel?.()
+  }
+
+  const confirm = () => {
+    const config = confirmDialog
+    if (!config) return
+    confirmedRef.current = true
+    closeConfirm()
+    config.onConfirm()
+  }
 
   return (
     <Dialog
       open={!!confirmDialog}
       onOpenChange={(open) => {
-        if (!open) closeConfirm()
+        if (!open && !confirmedRef.current) cancel()
       }}
     >
       {confirmDialog && (
@@ -43,7 +62,7 @@ export function ConfirmDialog() {
               type="button"
               variant="outline"
               className="h-9 px-3.5"
-              onClick={closeConfirm}
+              onClick={cancel}
             >
               {confirmDialog.cancelLabel ?? "取消"}
             </Button>
@@ -51,11 +70,7 @@ export function ConfirmDialog() {
               type="button"
               variant={confirmDialog.danger === false ? "default" : "danger"}
               className="h-9 px-3.5"
-              onClick={() => {
-                const config = confirmDialog
-                closeConfirm()
-                config.onConfirm()
-              }}
+              onClick={confirm}
             >
               {confirmDialog.confirmLabel ?? "确认"}
             </Button>

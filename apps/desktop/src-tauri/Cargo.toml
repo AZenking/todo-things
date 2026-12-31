@@ -17,3 +17,18 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tauri-plugin-dialog = "2.7.3"
+tauri-plugin-notification = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-deep-link = "2"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Keeps the process out of App Nap so reminder/quick-entry timers survive lock screen
+# and occluded windows (ARCHITECTURE §4.7: reminders only while the app runs).
+# READ-ONLY EventKit bindings: system calendar events + reminders (phase 5).
+objc2 = "0.6"
+block2 = "0.6"
+objc2-event-kit = { version = "0.3", features = ["EKEventStore", "EKEvent", "EKReminder", "EKCalendarItem", "EKCalendar", "EKTypes", "EKObject", "EKSource", "block2"] }
+objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString", "NSDate", "NSArray", "NSEnumerator", "NSPredicate", "NSObjCRuntime"] }

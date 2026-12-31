@@ -8,13 +8,18 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "vitest run"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-notification": "^2.8.1",
     "@todo-things/app": "workspace:*",
     "@todo-things/platform": "workspace:*",
+    "@todo-things/storage": "workspace:*",
     "@todo-things/storage-indexeddb": "workspace:*",
+    "@todo-things/storage-sqlite": "workspace:*",
     "@todo-things/store": "workspace:*",
     "@todo-things/ui": "workspace:*",
     "react": "^19.3.1",
@@ -24,12 +29,16 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.0.0",
+    "@todo-things/core": "workspace:*",
+    "@todo-things/storage": "workspace:*",
+    "@todo-things/storage-indexeddb": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "vitest": "^3.2.4"
   }
 }

@@ -4,9 +4,9 @@ import {
   CalendarDays,
   ChevronDown,
   Ellipsis,
-  ListPlus,
   Plus,
   Search,
+  SquarePlus,
   Trash2,
   X,
 } from "lucide-react"
@@ -57,7 +57,7 @@ export function BottomDock() {
   const view = useAppStore((state) => state.view)
   const tasks = useAppStore((state) => state.tasks)
   const editingId = useAppStore((state) => state.editingId)
-  const selectedId = useAppStore((state) => state.selectedId)
+  const selection = useAppStore((state) => state.selection)
   const newTask = useAppStore((state) => state.newTask)
   const openMoveDialog = useAppStore((state) => state.openMoveDialog)
   const openHeadingDialog = useAppStore((state) => state.openHeadingDialog)
@@ -65,18 +65,29 @@ export function BottomDock() {
   const cancelTask = useAppStore((state) => state.cancelTask)
   const deleteTask = useAppStore((state) => state.deleteTask)
   const closeEditor = useAppStore((state) => state.closeEditor)
+  const activeTaskId = useAppStore((state) => state.activeTaskId)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
 
   const editing = !!editingId
-  const selectedTask = selectedId
-    ? (tasks.find((task) => task.id === selectedId && task.status === "open") ?? null)
-    : null
+  // Dock targets (主人裁定 2026-12-31/2026-12-31b): multi-selection first, else the
+  // persistent 活动任务. DOM focus loss never drops the target; no target → the
+  // calendar/move buttons are disabled with no hover highlight.
+  const targetIds =
+    selection.length > 0
+      ? selection
+      : activeTaskId && tasks.some((task) => task.id === activeTaskId && task.status === "open")
+        ? [activeTaskId]
+        : []
+  const targetTask =
+    targetIds.length > 0 ? (tasks.find((task) => task.id === targetIds[0]) ?? null) : null
   const factor = editing ? 0.255 : view.type === "anytime" ? 0.125 : 0.1875
   const newDisabled =
     view.type === "upcoming" || view.type === "logbook" || view.type === "trash"
 
   return (
     <div
+      data-bottom-dock
+      data-testid="bottom-dock"
       className="fixed bottom-0 right-0 z-40 hidden h-[41px] items-center justify-around border-t border-line bg-canvas md:flex"
       style={{
         left: "clamp(204px, 25.67vw, 240px)",
@@ -133,27 +144,34 @@ export function BottomDock() {
         </>
       ) : (
         <>
-          <DockButton label="新建待办事项" disabled={newDisabled} onClick={() => newTask()}>
+          <DockButton
+            label="新建待办事项"
+            disabled={newDisabled}
+            onClick={() => {
+              // Things 行为（主人裁定 2026-12-31）：聚焦了某 heading 下任务时，
+              // 新任务进入同一分组；否则当前项目未分组末尾。
+              const target = targetIds.length > 0 ? tasks.find((task) => task.id === targetIds[0]) : null
+              const headingId =
+                view.type === "project" && target && target.projectId === view.projectId
+                  ? target.headingId
+                  : null
+              newTask(headingId ? { headingId } : undefined)
+            }}
+          >
             <Plus strokeWidth={1.8} />
           </DockButton>
 
           {view.type === "project" && (
-            <DockButton
-              label="设置分组"
-              disabled={!selectedTask}
-              onClick={() => {
-                if (view.type === "project" && selectedTask) {
-                  openHeadingDialog({ projectId: view.projectId, taskId: selectedTask.id })
-                }
-              }}
-            >
-              <ListPlus strokeWidth={1.8} />
+            // 方框 +（Things 3 底栏第 2 钮, 主人裁定 2026-12-31）：无需选中任务即可新建分组。
+            <DockButton label="新建标题" onClick={() => openHeadingDialog({ projectId: view.projectId })}>
+              <SquarePlus strokeWidth={1.8} />
             </DockButton>
           )}
 
-          {selectedTask ? (
+          {targetTask ? (
             <PlannedDatePicker
-              task={selectedTask}
+              task={targetTask}
+              applyIds={targetIds}
               open={datePickerOpen}
               onOpenChange={setDatePickerOpen}
               trigger={
@@ -175,8 +193,8 @@ export function BottomDock() {
 
           <DockButton
             label="移动到项目"
-            disabled={!selectedTask}
-            onClick={() => selectedTask && openMoveDialog(selectedTask.id)}
+            disabled={targetIds.length === 0}
+            onClick={() => targetIds.length > 0 && openMoveDialog(targetIds)}
           >
             <ArrowRight strokeWidth={1.8} />
           </DockButton>

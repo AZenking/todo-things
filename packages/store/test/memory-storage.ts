@@ -1,7 +1,7 @@
-import { clone, type Heading, type Project, type SeedData, type SortOrders, type Tag, type Task } from "@todo-things/core"
+import { clone, type Area, type Heading, type Project, type SeedData, type SortOrders, type Tag, type Task } from "@todo-things/core"
 import type { StorageSnapshot, StorageTransaction, TodoStorage } from "@todo-things/storage"
 import type { Theme } from "@todo-things/core"
-import type { PlatformCapabilities } from "@todo-things/platform"
+import type { PlatformCapabilities, ReminderPermission, ReminderScheduleItem, ReminderScheduler } from "@todo-things/platform"
 
 export class MemoryStorage implements TodoStorage {
   readonly kind = "memory"
@@ -9,16 +9,21 @@ export class MemoryStorage implements TodoStorage {
   projects = new Map<string, Project>()
   headings = new Map<string, Heading>()
   tags = new Map<string, Tag>()
+  areas = new Map<string, Area>()
   sortOrders: SortOrders = {}
   seeded = false
 
   failLoad: Error | null = null
   failPutTask: Error | null = null
+  /** Per-id failure hook: return true to fail that task's put. */
+  failPutTaskFor: ((task: { id: string }) => boolean) | null = null
   failDeleteTasks: Error | null = null
   failSeed: Error | null = null
   failProject: Error | null = null
   failHeading: Error | null = null
   failTag: Error | null = null
+  failArea: Error | null = null
+  failPutTag: Error | null = null
   failPutSortOrders: Error | null = null
   putGate: Promise<void> | null = null
 
@@ -32,6 +37,7 @@ export class MemoryStorage implements TodoStorage {
       projects: [...this.projects.values()].map(clone),
       headings: [...this.headings.values()].map(clone),
       tags: [...this.tags.values()].map(clone),
+      areas: [...this.areas.values()].map(clone),
       sortOrders: clone(this.sortOrders),
       seeded: this.seeded,
     }
@@ -43,12 +49,14 @@ export class MemoryStorage implements TodoStorage {
       projects: clone(this.projects),
       headings: clone(this.headings),
       tags: clone(this.tags),
+      areas: clone(this.areas),
       sortOrders: clone(this.sortOrders),
       seeded: this.seeded,
     }
     const tx: StorageTransaction = {
       putTask: async (task) => {
         if (this.putGate) await this.putGate
+        if (this.failPutTaskFor?.(task)) throw new Error(`injected failure for ${task.id}`)
         if (this.failPutTask) throw this.failPutTask
         this.putLog.push({ id: task.id, title: task.title })
         this.tasks.set(task.id, clone(task))
@@ -74,8 +82,24 @@ export class MemoryStorage implements TodoStorage {
         this.headings.set(heading.id, clone(heading))
       },
       putTag: async (tag) => {
-        if (this.failTag) throw this.failTag
+        if (this.failTag || this.failPutTag) throw this.failTag ?? this.failPutTag
         this.tags.set(tag.id, clone(tag))
+      },
+      putArea: async (area) => {
+        if (this.failArea) throw this.failArea
+        this.areas.set(area.id, clone(area))
+      },
+      deleteProject: async (id) => {
+        this.projects.delete(id)
+      },
+      deleteHeading: async (id) => {
+        this.headings.delete(id)
+      },
+      deleteTag: async (id) => {
+        this.tags.delete(id)
+      },
+      deleteArea: async (id) => {
+        this.areas.delete(id)
       },
       putSortOrders: async (sortOrders) => {
         if (this.failPutSortOrders) throw this.failPutSortOrders
@@ -92,6 +116,7 @@ export class MemoryStorage implements TodoStorage {
       this.projects = snapshot.projects
       this.headings = snapshot.headings
       this.tags = snapshot.tags
+      this.areas = snapshot.areas
       this.sortOrders = snapshot.sortOrders
       this.seeded = snapshot.seeded
       throw error
@@ -105,8 +130,42 @@ export class MemoryStorage implements TodoStorage {
     this.projects = new Map(sample.projects.map((project) => [project.id, clone(project)]))
     this.headings = new Map(sample.headings.map((heading) => [heading.id, clone(heading)]))
     this.tags = new Map(sample.tags.map((tag) => [tag.id, clone(tag)]))
+    this.areas = new Map(sample.areas.map((area) => [area.id, clone(area)]))
     this.sortOrders = {}
     this.seeded = true
+  }
+}
+
+export class FakeReminderScheduler implements ReminderScheduler {
+  readonly kind = "fake"
+  presented: ReminderScheduleItem[] = []
+  synced: ReminderScheduleItem[][] = []
+  permissionResult: ReminderPermission | "prompt" = "granted"
+  failSync: Error | null = null
+
+  canNotify(): boolean {
+    return true
+  }
+
+  permission(): ReminderPermission | "prompt" {
+    return this.permissionResult
+  }
+
+  async requestPermission(): Promise<ReminderPermission> {
+    return this.permissionResult === "prompt" ? "granted" : this.permissionResult
+  }
+
+  sync(items: ReminderScheduleItem[]): void {
+    if (this.failSync) throw this.failSync
+    this.synced.push(items)
+  }
+
+  private fired = new Set<string>()
+  firedKeys(): string[] {
+    return [...this.fired]
+  }
+  markFired(key: string): void {
+    this.fired.add(key)
   }
 }
 
@@ -117,6 +176,14 @@ export class TestPlatform implements PlatformCapabilities {
   appliedThemes: Theme[] = []
   private timers = new Map<number, () => void>()
   private nextTimerId = 1
+  reminders: ReminderScheduler | null = new FakeReminderScheduler()
+  private settings = new Map<string, string>()
+  getSetting(key: string): string | null {
+    return this.settings.get(key) ?? null
+  }
+  setSetting(key: string, value: string): void {
+    this.settings.set(key, value)
+  }
 
   constructor(kind: "web" | "desktop" = "web") {
     this.kind = kind
@@ -139,7 +206,19 @@ export class TestPlatform implements PlatformCapabilities {
     return () => {}
   }
 
-  downloadFile(): void {}
+  savedFiles: Array<{ filename: string; content: string }> = []
+  /** Set the next pick result; an Error instance makes pickTextFile reject. */
+  pickFileResult: { name: string; content: string } | null | Error = null
+
+  async saveTextFile(filename: string, content: string): Promise<boolean> {
+    this.savedFiles.push({ filename, content })
+    return true
+  }
+
+  async pickTextFile(): Promise<{ name: string; content: string } | null> {
+    if (this.pickFileResult instanceof Error) throw this.pickFileResult
+    return this.pickFileResult
+  }
 
   scheduleTimeout(handler: () => void, _timeout: number): number {
     const id = this.nextTimerId

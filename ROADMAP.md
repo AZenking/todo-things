@@ -6,7 +6,7 @@ P0 覆盖单设备离线工作流，P1 补齐首发所需的效率功能和跨�
 
 V3 工程版本 0.3.0 已有 8 个业务视图、原地编辑、日期选择、排序、撤销、Dexie 和 PWA 构建配置。此前已检查类型、部分桌面与手机尺寸、创建和刷新持久化。原功能版本号表示范围，不能据此认定整版已验收。下方保留原功能清单，M1 逐项核对，避免重复开发。
 
-下一步先执行 M1–M6，再按差异补齐产品功能。参见[架构方案](ARCHITECTURE.md)与[开发周期](DEVELOPMENT.md)。截至 2026-12-29，M2–M4 已迁移并验证，M5 仅完成桌面前端与 Tauri 2 脚手架，M6 未开始。
+下一步先执行 M1–M6，再按差异补齐产品功能。参见[架构方案](ARCHITECTURE.md)与[开发周期](DEVELOPMENT.md)。截至 2026-12-30，M2–M4 已迁移并验证，M5 桌面接入大体完成（按主人要求，Dexie→SQLite 实际数据导入暂缓），M6 未开始。
 
 ## 双端架构迁移 · P0
 
@@ -14,13 +14,16 @@ V3 工程版本 0.3.0 已有 8 个业务视图、原地编辑、日期选择、�
 - [x] **M2 工作区** 根目录统一 pnpm Workspace、锁文件与 Turborepo。Web 独立启动、类型检查、测试和构建可执行，验证冷构建、重复命中和修改后失效。
   - 证据：`pnpm install`、`pnpm typecheck`、`pnpm test`、`pnpm build` 通过；`pnpm dev:web`、`pnpm dev:desktop` 可同时启动（5173/1420）。Turbo 冷构建 5.2s → 命中 11ms（FULL TURBO），Web/桌面冷热产物 sha256 一致；在 `packages/core/src/dates.ts` 加一行后 `core/storage/platform/storage-indexeddb/store/app/web/desktop` 缓存失效重建，`ui` 仍命中。根 `.gitignore` 只跟踪 md，Turbo 输入已显式包含源码。
 - [x] **M3 共享模块** 迁移 core、ui、app 和 store，保留定制组件与主题。八个视图无回退，窄桌面保留键盘能力，手机保留触控入口。
-  - 证据：拆分为 `packages/core`、`ui`、`app`、`store`、`platform`、`storage`、`storage-indexeddb`；真实 Chromium 回归 8 个视图切换、新建、原地展开编辑、备注/检查项/标签/计划日/截止日/今晚、完成/取消/移动/删除与撤销、搜索、项目与 Heading、拖拽排序刷新保持、深浅主题刷新保持、390×844 手机视口与底部面板；截图见 `screenshots/verify-*.png`。
+  - 证据：拆分为 `packages/core`、`ui`、`app`、`store`、`platform`、`storage`、`storage-indexeddb`；真实 Chromium 回归 8 个视图切换、新建、原地展开编辑、备注/检查项/标签/计划日/截止日/今晚、完成/取消/移动/删除与撤销、搜索、项目与 Heading、拖拽排序刷新保持、深浅主题刷新保持、390×844 手机视口与底部面板。
 - [x] **M4 持久化** Store 通过契约访问存储。旧 IndexedDB 升级后记录与排序一致。模拟写入失败、数据库不可用和删除失败，验证可恢复且无虚假成功提示。
   - 证据：`packages/storage/src/contract-suite.ts` 对 Dexie 实现运行 13 项测试全过（含事务回滚、写/删除失败抛错、数据库无法打开、重置示例），store 17 项测试覆盖串行保存、写失败保留内容并可重试、永久删除/清空废纸篓失败恢复列表、撤销失败保留栈、数据库不可用进入恢复状态且不写入示例数据；浏览器中预置旧 v1 数据（含 `meta.seeded` 与 `sortOrders`）加载新构建后任务/项目/分组/标签/检查项和 Today 排序保持一致；真实浏览器模拟 `put`/`delete` 失败与 `indexedDB` 缺失，验证重试、失败提示、恢复界面与不清库。
 - [ ] **M5 桌面接入** Tauri 2 可独立安装启动。先验证 WebView，再切换 SQLite。验证备份导入、原生窗口、权限范围和编辑后立即退出。桌面不注册 Service Worker，Web 不打入原生 API。
-  - 进行中：`apps/desktop` 独立端口 1420、正常加载、无 Service Worker/manifest、桌面隐藏模拟窗口按钮；Web 构建不含 Tauri API。`apps/desktop/src-tauri` 为 Tauri 2 工程（capabilities 仅 `core:default`），`cargo check` / `cargo build` 在 `--ignore-rust-version` 下通过（本机 rustc 1.94.1 低于传递依赖 `cargo-platform 0.3.5` 的 1.97 声明）。未完成：原生安装启动与窗口交互、退出前排空写入、备份导入、SQLite 适配器切换。
+  - 进行中（2026-12-30）。已完成并验证：MSRV 修复（Cargo.lock 固定 `cargo-platform 0.3.3`，`cargo check`/`cargo build` 无需 `--ignore-rust-version`）；`pnpm desktop:tauri` 真实启动 Tauri 窗口（截图）；桌面默认 SQLite 存储（`packages/storage-sqlite` 共用 SQL 层 + Tauri rusqlite 单连接桥接，契约测试用 node:sqlite 跑同一 SQL，9 项全过）；桌面首启迁移提示：检测到旧 Dexie 数据弹出「导入旧数据/暂不」，选「暂不」后 `todo-things-desktop-storage=dexie`、SQLite 保持 0 行、Dexie 数据无损（截图），提示展示与取消路径已实测；迁移提示在 SQLite 已有数据后不再出现（防旧数据覆盖，含单元测试）；退出排空：关闭/退出请求置标志，前端轮询执行 `flushForExit`，写入失败（SQLite `BEGIN EXCLUSIVE` 锁注入）时弹「还有未保存的修改」确认框（截图），「取消退出」后应用存活、手动「重试」提交成功，「仍要退出」/再次关闭排空后 `request_exit` 干净退出，重启后数据保留（截图与库查询）；备份导出/导入存储层（带版本格式、校验、冲突预览、事务导入，契约与 store 测试）浏览器端实测通过；`.app` 打包（`pnpm --filter @todo-things/desktop tauri build --debug --bundles app`，28.25 MiB）并以隔离 `HOME` 启动验证加载与种子；`pnpm typecheck`、`pnpm test`（15 任务）、`pnpm build` 全绿，桌面 dist 无 SW/manifest，Web dist 含 PWA 且无 Tauri API；缓存图验证 core 修改失效 9 包、还原后 FULL TURBO。
+  - 未完成（按主人指示暂缓 + 环境限制）：Dexie→SQLite 实际数据导入与「导入旧数据」确认后的切换（主人指示暂不导入真实数据，提示展示与「暂不」路径已实测）；桌面菜单「导出备份…/导入备份…」的原生对话框交互确认（前端→Rust 命令链路与面板机制已由日志与 Rust 侧回调实测，面板在自动化注入下偶发不显示，真实鼠标点击待主人验证；Web 端导出下载与导入确认对话框此前已在 Chromium 实测）；`.dmg`（本环境未做 Finder 自动化）；iPhone 真机项归 M6。
+  - 四期桌面原生入口（2026-12-30，本 worker）：全局快捷键快速入口（tauri global-shortcut，默认 ⌘⇧Space，独立 `quick-entry.html` 小窗，保存经同一 SQLite 桥接写入并以轮询命令队列通知主窗口合并）、`todo-things://` 深链（Info.plist 已含 CFBundleURLTypes；`open todo-things://add?title=…` 在运行中触发 `on_open_url` 已由 Rust 日志实测；解析/校验纯函数 11 项单测）、原生菜单栏（文件/编辑/显示 ⌘1–⌘6/搜索/设置/帮助，动作经轮询队列驱动 store）、单实例（二次启动 exit 0 聚焦主窗口，已实测）、App Nap 退出（objc2 beginActivity）。已验证：cargo check/build、`tauri build --debug` 打包 .app+ dmg、隔离 HOME `/tmp/m5-home-p4` 启动+种子 17 行、运行中深链 Rust 队列接收、Chromium mock `__TAURI_INTERNALS__` 下前端命令分发端到端（冷启动深链缓冲到 initialize 后执行、运行中 add 创建任务、主窗口列表可见）。未验证（锁屏环境限制）：全局快捷键物理按下唤起、真实 Finder 双击、深链冷启动的 JS 侧落地（Rust get_current 入队已实现并有日志；WebKit 在锁屏遮挡时暂停页面计时器，解锁后按同一代码路径执行）。
+  - 五期只读系统集成（2026-12-30，本 worker）：Rust EventKit 只读命令（objc2-event-kit 0.3.2 锁定 rustc 1.94 兼容，主线程 + run_on_main_thread，requestFullAccessToEvents/Reminders 授权，未授权/拒绝/错误均返回标记不崩溃，无任何写 API）；日历事件按本地日分组纯函数（跨天展开、全天优先、病态跨度有界，6 项单测）；Today/计划视图只读渲染（muted、不可勾选、不计数），查询每分钟限频；设置面板「显示系统日历事件」开关（默认开）、提醒事项只读导入预览（外部 ID 去重持久化，导入确认后建 Inbox 任务可撤销）；主题跟随系统（matchMedia 实时切换，Chromium prefers-color-scheme emulation 实测深↔浅；旧主题存储兼容映射）。已验证：typecheck/test（core 61/store 66/共 199）/build 全绿、cargo check 无警告、tauri build --debug 打包、隔离 HOME /tmp/m5-home-p5 启动+种子 17 行、Web 390×844 设置面板打开与主题切换。未验证（锁屏）：真实 TCC 日历/提醒授权弹窗确认与真实事件/提醒数据读取（只读代码路径与单测齐备，解锁后首次调用会弹系统授权）。
 - [ ] **M6 双端回归** 两种存储通过同一套契约测试。在 Mac 和 iPhone 主屏幕分别验证离线启动、编辑、重启与恢复。记录导入失败回退结果和移动端推送可行性。
-  - 未开始：尚无第二套 SQLite 实现、Mac 安装包与 iPhone 主屏幕真机验证。
+  - 部分前置已就绪：SQLite 契约测试套件与桌面实现已在 M5 完成；Mac `.app` 安装包可构建。未开始：iPhone 主屏幕真机验证与推送可行性。
 
 数据不一致时暂停切换，保留可运行的旧入口和原始数据，验证修复后再迁移。M6 不代表跨设备同步已实现。
 

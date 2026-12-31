@@ -26,3 +26,7 @@ apps/desktop/src-tauri/gen/schemas/
 Thumbs.db
 .idea/
 .vscode/
+
+# Playwright E2E
+test-results/
+playwright-report/
