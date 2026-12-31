@@ -54,7 +54,6 @@ pnpm install
 │   ├── store/               Zustand 状态（初始化、编辑、保存协调、撤销、导航、偏好设置）
 │   └── app/                 AppShell、8 个视图、编辑器、行/列表、底栏、侧栏、选择器与弹窗
 ├── tooling/tsconfig/        共享 TypeScript 配置（base / dom / react）
-├── screenshots/             历史与本次回归截图
 ├── prototype/               V1/V2 原型（保留，不修改）
 ├── package.json             workspace 根脚本与 packageManager
 ├── pnpm-workspace.yaml      apps/*、packages/*、tooling/*
@@ -72,7 +71,6 @@ pnpm install
 - 数据：首次启动自动写入与 V2 对等的示例任务；界面「设置 → 重置示例数据…」可恢复初始示例。数据库打开失败进入恢复界面，不自动清库，不以示例数据掩盖异常。Web 保留数据库名 `todo-things-v3`、版本 1 schema 及 `seeded`/`sortOrders` 元数据。桌面数据库位于应用配置目录 `todo-things.sqlite`（WAL）；首次启动检测到旧 Dexie 数据时弹出「导入旧数据」，Dexie 库保留可回退，不自动合并。
 - 备份：列表选项菜单「导出备份…/导入备份…」。备份为带版本 JSON（`todo-things-backup` v1，含全部实体、视图排序与 seeded 元数据）；导入前校验结构、ID、引用、检查项、标签、日期与排序，已有数据先预览冲突并确认；导入单事务整库替换，失败保留原数据，提交后核对数量。桌面用原生对话框，Web 用浏览器下载与文件选择。
 - 退出保护：桌面关闭窗口前排空待写队列，写入失败弹出「仍要退出/取消退出」确认；Web 在刷新与切后台时尽力提交。
-- 截图：[`screenshots/`](screenshots/)（`verify-*.png` 为本次迁移回归截图）。
 
 ## 已知限制
 
