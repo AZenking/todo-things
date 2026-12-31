@@ -33,6 +33,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const createTask = useAppStore((state) => state.newTask)
   const navigate = useAppStore((state) => state.navigate)
   const openHeadingDialog = useAppStore((state) => state.openHeadingDialog)
+  const requestConfirm = useAppStore((state) => state.requestConfirm)
+  const deleteProject = useAppStore((state) => state.deleteProject)
   const clearFocusProjectTitle = useAppStore((state) => state.clearFocusProjectTitle)
   const areas = useAppStore((state) => state.areas)
   const tags = useAppStore((state) => state.tags)
@@ -158,6 +160,18 @@ export function ProjectView({ projectId }: { projectId: string }) {
         <ListOptionsMenu
           onNewHeading={() => openHeadingDialog({ projectId: project.id })}
           onManageTags={() => setTagPickerOpen(true)}
+          onDeleteProject={() =>
+            requestConfirm({
+              title: `删除项目「${project.name.trim() || "新建项目"}」？`,
+              description: `${allProjectTasks.length} 个任务将保留并回到未归类（收件箱），可撤销恢复。`,
+              confirmLabel: "删除项目",
+              cancelLabel: "取消",
+              danger: true,
+              onConfirm: () => {
+                void deleteProject(project.id)
+              },
+            })
+          }
         />
         <EntityTagPicker
           kind="project"

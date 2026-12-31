@@ -4,6 +4,7 @@ import {
   createSeedData,
   isInboxTask,
   isTodayTask,
+  type Heading,
   type Project,
   type RepeatRule,
   type SeedData,
@@ -61,6 +62,7 @@ interface Harness {
 function createHarness(options: {
   tasks?: Task[]
   projects?: Project[]
+  headings?: Heading[]
   tags?: { id: string; name: string; color?: string; order?: number }[]
   now?: () => number
   areas?: {
@@ -79,6 +81,7 @@ function createHarness(options: {
   storage.seeded = options.seeded ?? true
   for (const task of options.tasks ?? []) storage.tasks.set(task.id, clone(task))
   for (const project of options.projects ?? []) storage.projects.set(project.id, clone(project))
+  for (const heading of options.headings ?? []) storage.headings.set(heading.id, clone(heading))
   for (const area of options.areas ?? []) storage.areas.set(area.id, clone(area))
   for (const tag of options.tags ?? []) storage.tags.set(tag.id, clone(tag))
   const platform = new TestPlatform(options.kind ?? "web")
@@ -726,6 +729,56 @@ describe("areas, tags and containers", () => {
     expect(restored.projects.find((project) => project.id === "p1")?.areaId).toBe("area-1")
     expect(restored.tasks.find((task) => task.id === "direct")?.areaId).toBe("area-1")
     expect(h.storage.areas.has("area-1")).toBe(true)
+  })
+
+  it("deletes a project keeping its tasks, and undo restores project+headings (主人裁定 2026-12-31)", async () => {
+    h = createHarness({
+      tasks: [
+        makeTask({ id: "t1", projectId: "p1", headingId: "h1", organized: true }),
+        makeTask({ id: "t2", projectId: "p1", organized: true }),
+        makeTask({ id: "other", projectId: "p2", organized: true }),
+      ],
+      projects: [
+        { id: "p1", name: "要删的项目", notes: "", areaId: "area-1", tagIds: [], order: 0, createdAt: NOW },
+        { id: "p2", name: "别的项目", notes: "", areaId: null, tagIds: [], order: 1, createdAt: NOW },
+      ],
+      headings: [
+        { id: "h1", projectId: "p1", name: "分组一", order: 0 },
+        { id: "h2", projectId: "p2", name: "别删", order: 0 },
+      ],
+      areas: [makeArea("area-1")],
+    })
+    await h.store.getState().initialize()
+    // 在该项目视图内删除 → 导航离开
+    h.store.getState().navigate({ type: "project", projectId: "p1" })
+    await h.store.getState().deleteProject("p1")
+    const state = h.store.getState()
+    expect(state.projects.find((project) => project.id === "p1")).toBeUndefined()
+    expect(state.headings.find((heading) => heading.id === "h1")).toBeUndefined()
+    expect(state.headings.find((heading) => heading.id === "h2")).toBeDefined()
+    // 任务保留：清 projectId/headingId；无其它容器 → organized 一并清除 → 落收件箱
+    const t1 = state.tasks.find((task) => task.id === "t1")!
+    expect(t1.projectId).toBeNull()
+    expect(t1.headingId).toBeNull()
+    expect(t1.areaId).toBeNull()
+    expect(t1.organized).toBeFalsy()
+    expect(isInboxTask(t1)).toBe(true)
+    expect(state.tasks.find((task) => task.id === "other")?.projectId).toBe("p2")
+    expect(state.view.type).toBe("today")
+    expect(h.storage.projects.has("p1")).toBe(false)
+    expect(h.storage.headings.has("h1")).toBe(false)
+    expect(h.storage.tasks.get("t1")?.projectId).toBeNull()
+    expect(h.notices.at(-1)?.action).toBeDefined()
+    // 撤销：项目+headings+任务归属完整恢复
+    await h.store.getState().undoLast()
+    const restored = h.store.getState()
+    expect(restored.projects.find((project) => project.id === "p1")?.name).toBe("要删的项目")
+    expect(restored.headings.find((heading) => heading.id === "h1")?.name).toBe("分组一")
+    expect(restored.tasks.find((task) => task.id === "t1")?.projectId).toBe("p1")
+    expect(restored.tasks.find((task) => task.id === "t1")?.headingId).toBe("h1")
+    expect(h.storage.projects.has("p1")).toBe(true)
+    expect(h.storage.headings.has("h1")).toBe(true)
+    expect(h.storage.tasks.get("t1")?.projectId).toBe("p1")
   })
 
   it("keeps everything when the area deletion transaction fails", async () => {

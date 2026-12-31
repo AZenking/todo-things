@@ -1,4 +1,4 @@
-import { clone, type Heading, type Project } from "@todo-things/core"
+import { clone, type Heading, type Project, type Task, type UndoEntry } from "@todo-things/core"
 import type { StoreContext } from "../context"
 import type { AppStoreActions } from "../types"
 import { applyLoadedSnapshot } from "./backup"
@@ -6,7 +6,10 @@ import { clearDraftTimer } from "./editing"
 
 export function createProjectActions(
   ctx: StoreContext,
-): Pick<AppStoreActions, "createProject" | "updateProject" | "createHeading" | "resetSampleData"> {
+): Pick<
+  AppStoreActions,
+  "createProject" | "updateProject" | "createHeading" | "resetSampleData" | "deleteProject"
+> {
   return {
     createProject: async (options: { areaId?: string | null } = {}) => {
       if (!ctx.get().closeEditor()) return null
@@ -67,6 +70,78 @@ export function createProjectActions(
       }
       ctx.set((current) => ({ headings: [...current.headings, heading] }))
       return heading.id
+    },
+
+    // 删除项目（主人裁定 2026-12-31，R02 数据不丢失）：任务清 projectId/headingId
+    // 保留本身；areaId 只标注领域直下任务，不受影响——原项目任务由此落收件箱。
+    // headings 一并删除，撤销完整恢复。
+    deleteProject: async (id) => {
+      const state = ctx.get()
+      const project = state.projects.find((item) => item.id === id)
+      if (!project) return
+      const affectedTasks: Task[] = state.tasks.filter((task) => task.projectId === id)
+      const affectedHeadings = state.headings.filter((heading) => heading.projectId === id)
+      const clearedTasks: Task[] = affectedTasks.map((task) => {
+        const next = { ...task, projectId: null, headingId: null }
+        // 项目曾是唯一的归属容器：清掉后若无领域/计划日/某天，组织化标志一并清除，
+        // 任务落收件箱（有计划日/某天/领域的仍按原视图规则组织）。
+        if (next.organized && !next.areaId && !next.plannedDate && !next.someday) {
+          next.organized = false
+        }
+        return next
+      })
+
+      ctx.coordinator.cancelTaskTimers(affectedTasks.map((task) => task.id))
+      await ctx.coordinator.waitForIdle()
+      try {
+        await ctx.deps.storage.transaction(async (tx) => {
+          await tx.deleteProject(id)
+          for (const heading of affectedHeadings) await tx.deleteHeading(heading.id)
+          if (clearedTasks.length > 0) await tx.putTasks(clearedTasks)
+        })
+      } catch {
+        ctx.notify({ type: "error", message: "删除项目保存失败，请重试" })
+        return
+      }
+      for (const task of clearedTasks) ctx.coordinator.markTaskPersisted(task)
+
+      const entry: UndoEntry = {
+        label: "已删除项目",
+        tasks: affectedTasks,
+        projects: [project],
+        headings: affectedHeadings,
+      }
+      ctx.set((current) => ({
+        projects: current.projects.filter((item) => item.id !== id),
+        tasks: current.tasks.map((task) => {
+          if (task.projectId !== id) return task
+          const next = { ...task, projectId: null, headingId: null }
+          if (next.organized && !next.areaId && !next.plannedDate && !next.someday) {
+            next.organized = false
+          }
+          return next
+        }),
+        headings: current.headings.filter((heading) => heading.projectId !== id),
+        undoStack: [...current.undoStack.slice(-19), entry],
+        ...(current.view.type === "project" && current.view.projectId === id
+          ? { view: { type: "today" as const } }
+          : {}),
+        ...(current.editingId && affectedTasks.some((task) => task.id === current.editingId)
+          ? { editingId: null, editorError: null }
+          : {}),
+      }))
+      ctx.notify({
+        type: "info",
+        message: "已删除项目",
+        description: affectedTasks.length > 0 ? `${affectedTasks.length} 个任务已保留，可撤销恢复` : "可撤销恢复",
+        duration: 5500,
+        action: {
+          label: "撤销",
+          run: () => {
+            void ctx.get().undoLast()
+          },
+        },
+      })
     },
 
     resetSampleData: async () => {

@@ -24,6 +24,7 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
         : state.sortOrders
       const entryTasks = entry.tasks.map(clone)
       const entryProjects = (entry.projects ?? []).map(clone)
+      const entryHeadings = (entry.headings ?? []).map(clone)
       const entryAreas = (entry.areas ?? []).map(clone)
       const entryTags = (entry.tags ?? []).map(clone)
       const spawnedIds = (entry.spawned ?? []).map((task) => task.id)
@@ -46,6 +47,7 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
         await ctx.deps.storage.transaction(async (tx) => {
           await tx.putTasks(entryTasks)
           for (const project of entryProjects) await tx.putProject(project)
+          for (const heading of entryHeadings) await tx.putHeading(heading)
           for (const area of entryAreas) await tx.putArea(area)
           for (const tag of entryTags) await tx.putTag(tag)
           // Undoing a completion/cancel also reverts the auto-generated next instance,
@@ -76,6 +78,7 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
         isTaskVisibleInView(task, current.view, current.today),
       )
       const mergedProjects = mergeById(current.projects, entryProjects)
+      const mergedHeadings = mergeById(current.headings, entryHeadings)
       const mergedAreas = mergeById(current.areas, entryAreas)
       const mergedTags = mergeById(current.tags, entryTags)
       // Spawned instances removed above (untouched open rows) also leave the state.
@@ -93,6 +96,7 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
             !(createdTaskIds.includes(task.id) && task.status === "open" && task.updatedAt === task.createdAt),
         ),
         projects: mergedProjects.filter((project) => !createdProjectIds.includes(project.id)),
+        headings: mergedHeadings,
         areas: mergedAreas,
         tags: mergedTags,
         sortOrders: nextSortOrders,

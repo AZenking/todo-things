@@ -24,6 +24,43 @@ test.describe("ORG 领域/项目/Heading + TAG 标签", () => {
 		await expect(page.locator("aside").getByText("E2E-测试项目")).toBeVisible()
 	})
 
+	test("PROJECT-DELETE 删除项目：任务保留、撤销恢复、刷新持久（主人裁定 2026-12-31）", async ({ page }) => {
+		await gotoApp(page)
+		// 新建项目 + 一个任务
+		await page.getByRole("button", { name: "新建列表" }).click()
+		await page.getByRole("menuitem", { name: /新建项目/ }).click()
+		const title = page.getByLabel("项目名称")
+		await title.fill("E2E-待删项目")
+		await title.blur() // 退出标题聚焦，否则 "n" 快捷键被输入框吞掉
+		await createTask(page, "E2E-项目内任务")
+		await page.waitForTimeout(400)
+		// 菜单 → 删除项目… → 确认对话框 → 删除项目
+		await page.getByRole("button", { name: "列表选项" }).click()
+		await page.getByRole("menuitem", { name: "删除项目…" }).click()
+		const dialog = page.locator('[role="dialog"]')
+		await expect(dialog).toBeVisible()
+		await expect(dialog).toContainText("删除项目「E2E-待删项目」？")
+		await dialog.getByRole("button", { name: "删除项目" }).click()
+		// 项目消失（导航回今天），任务仍在（收件箱）
+		await expect(page.locator("aside").getByText("E2E-待删项目")).toHaveCount(0)
+		await openView(page, "inbox")
+		await expect(page.locator("[data-task-row]").filter({ hasText: "E2E-项目内任务" })).toBeVisible()
+		// 撤销（通知按钮）：项目与任务归属恢复
+		await page.getByRole("button", { name: "撤销" }).click()
+		await expect(page.locator("aside").getByText("E2E-待删项目")).toBeVisible()
+		await page.locator("aside").getByText("E2E-待删项目").click()
+		await expect(page.locator("[data-task-row]").filter({ hasText: "E2E-项目内任务" })).toBeVisible()
+		// 再次删除并刷新：持久
+		await page.getByRole("button", { name: "列表选项" }).click()
+		await page.getByRole("menuitem", { name: "删除项目…" }).click()
+		await dialog.getByRole("button", { name: "删除项目" }).click()
+		await expect(page.locator("aside").getByText("E2E-待删项目")).toHaveCount(0)
+		await page.reload()
+		await expect(page.locator("aside").getByText("E2E-待删项目")).toHaveCount(0)
+		await openView(page, "inbox")
+		await expect(page.locator("[data-task-row]").filter({ hasText: "E2E-项目内任务" })).toBeVisible()
+	})
+
 	test("ORG-03 项目内 Heading 分组", async ({ page }) => {
 		await gotoApp(page)
 		// 种子项目「行前准备」已有 交通/住宿 两个 heading

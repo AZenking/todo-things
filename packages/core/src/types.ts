@@ -128,6 +128,8 @@ export interface UndoEntry {
   tasks: Task[]
   /** Container snapshots to restore (deleted area, moved projects, deleted tag). */
   projects?: Project[]
+  /** Heading snapshots to restore (deleted project carried its headings). */
+  headings?: Heading[]
   areas?: Area[]
   tags?: Tag[]
   sortOrders?: SortOrders

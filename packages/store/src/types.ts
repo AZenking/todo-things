@@ -216,6 +216,8 @@ export interface AppStoreActions {
    * uncategorized in the same transaction. Undo restores everything.
    */
   deleteArea: (id: string) => Promise<void>
+  /** 确认删除项目（主人裁定 2026-12-31）：任务保留（清 projectId/headingId），可撤销。 */
+  deleteProject: (id: string) => Promise<void>
   /** Re-homes a project into an area (or out to standalone with null). */
   moveProject: (id: string, areaId: string | null) => boolean
   /** Sets or clears the repetition rule of an open task. */

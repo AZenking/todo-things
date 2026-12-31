@@ -23,12 +23,15 @@ import { useAppStore, usePlatform } from "@/store"
 export function ListOptionsMenu({
   onNewHeading,
   onDeleteArea,
+  onDeleteProject,
   onManageTags,
   variant = "page",
 }: {
   onNewHeading?: () => void
   /** Present on area pages: confirm-then-delete flow for the current area. */
   onDeleteArea?: () => void
+  /** Present on project pages: confirm-then-delete flow for the current project. */
+  onDeleteProject?: () => void
   /** Present on area pages: opens the container tag picker. */
   onManageTags?: () => void
   /**
@@ -69,6 +72,15 @@ export function ListOptionsMenu({
           <DropdownMenuItem onSelect={onManageTags}>
             <Palette />
             编辑标签…
+          </DropdownMenuItem>
+        )}
+        {onDeleteProject && (
+          <DropdownMenuItem
+            className="text-danger data-[highlighted]:bg-danger/10 data-[highlighted]:text-danger [&_svg]:text-danger"
+            onSelect={onDeleteProject}
+          >
+            <Trash2 />
+            删除项目…
           </DropdownMenuItem>
         )}
         {onDeleteArea && (
