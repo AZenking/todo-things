@@ -1,6 +1,7 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { EmptyState } from "@/components/EmptyState"
 import { ListOptionsMenu } from "@/components/ListOptionsMenu"
+import { TagFilterRow } from "@/components/TagFilterRow"
 import { TaskList } from "@/components/TaskList"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon, ProgressRing, TagDot } from "@todo-things/ui"
@@ -9,8 +10,10 @@ import { cn } from "@todo-things/ui"
 import {
   effectiveAreaId,
   effectiveTagIds,
+  filterTasksByEffectiveTag,
   projectProgress,
   sortTasks,
+  viewFilterTagIds,
 } from "@todo-things/core"
 import { useAppStore, useAppStoreApi } from "@/store"
 
@@ -40,12 +43,17 @@ export function TagView({ tagId }: { tagId: string }) {
 
   const view = useMemo<View>(() => ({ type: "tag", tagId }), [tagId])
   const tag = tags.find((item) => item.id === tagId)
+  const [filterTagId, setFilterTagId] = useState<string | null>(null)
+  const filtered = filterTagId !== null
 
-  const tagged = tasks.filter(
+  const taggedBase = tasks.filter(
     (task) =>
       (task.status === "open" || completionGhosts[task.id] === true) &&
       effectiveTagIds(task, projects, areas).includes(tagId),
   )
+  const chipIds = viewFilterTagIds(taggedBase, projects, areas, tags)
+  const filterTags = tags.filter((item) => chipIds.includes(item.id))
+  const tagged = filterTasksByEffectiveTag(taggedBase, filterTagId, projects, areas)
 
   const groups: TagGroup[] = []
   for (const area of areas) {
@@ -113,10 +121,12 @@ export function TagView({ tagId }: { tagId: string }) {
         </div>
       </header>
 
+      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
+
       {groups.length === 0 ? (
         <EmptyState
           icon={<TagDot color={tag.color} className="size-8" />}
-          title="没有带此标签的开放任务"
+          title={filtered ? "没有带该标签的任务" : "没有带此标签的开放任务"}
         />
       ) : (
         <div>
@@ -148,7 +158,12 @@ export function TagView({ tagId }: { tagId: string }) {
                     </span>
                   )}
                 </h2>
-                <TaskList tasks={group.tasks} view={view} groupKey={`tag:${tagId}:${group.key}`} />
+                <TaskList
+                  tasks={group.tasks}
+                  view={view}
+                  groupKey={`tag:${tagId}:${group.key}`}
+                  dragDisabled={filtered}
+                />
               </section>
             )
           })}

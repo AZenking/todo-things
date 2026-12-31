@@ -1,13 +1,21 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { Moon } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
 import { ListOptionsMenu } from "@/components/ListOptionsMenu"
 import { NewTaskGhost } from "@/components/NewTaskGhost"
+import { TagFilterRow } from "@/components/TagFilterRow"
 import { TaskList } from "@/components/TaskList"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon } from "@todo-things/ui"
 import type { View } from "@todo-things/core"
-import { isEveningTask, isTodayTask, sortTasks, type Task } from "@todo-things/core"
+import {
+  filterTasksByEffectiveTag,
+  isEveningTask,
+  isTodayTask,
+  sortTasks,
+  viewFilterTagIds,
+  type Task,
+} from "@todo-things/core"
 import { useAppStore } from "@/store"
 import { CalendarEventSection } from "@/components/CalendarEventSection"
 
@@ -20,27 +28,35 @@ export function TodayView() {
   const sortOrders = useAppStore((state) => state.sortOrders)
   const newTask = useAppStore((state) => state.newTask)
   const navigate = useAppStore((state) => state.navigate)
+  const projects = useAppStore((state) => state.projects)
+  const areas = useAppStore((state) => state.areas)
+  const tags = useAppStore((state) => state.tags)
+  const [filterTagId, setFilterTagId] = useState<string | null>(null)
 
   const view = useMemo<View>(() => ({ type: "today" }), [])
   // Completed rows linger ~2s in place (Things 3 fade-out) before leaving the list.
   // Ghost grouping mirrors the open predicates minus status so 今晚 stays 今晚.
   const ghosted = (task: Task) => task.status === "completed" && completionGhosts[task.id] === true
   const todayTasks = tasks.filter((task) => isTodayTask(task, today) || ghosted(task))
+  const chipIds = viewFilterTagIds(todayTasks, projects, areas, tags)
+  const filterTags = tags.filter((tag) => chipIds.includes(tag.id))
+  const filteredToday = filterTasksByEffectiveTag(todayTasks, filterTagId, projects, areas)
   const inEvening = (task: Task) =>
     isEveningTask(task, today) || (ghosted(task) && task.evening && task.plannedDate === today)
   const normal = sortTasks(
-    todayTasks.filter((task) => !inEvening(task)),
+    filteredToday.filter((task) => !inEvening(task)),
     "today",
     sortOrders,
   )
   const evening = sortTasks(
-    todayTasks.filter(inEvening),
+    filteredToday.filter(inEvening),
     "today-evening",
     sortOrders,
   )
   const normalWithDraft = draft && !isEveningTask(draft, today) ? [...normal, draft] : normal
   const eveningWithDraft = draft && isEveningTask(draft, today) ? [...evening, draft] : evening
   const total = normalWithDraft.length + eveningWithDraft.length
+  const filtered = filterTagId !== null
 
   // Today's calendar events share the Upcoming query cache (phase 5).
   const uiPrefs = useAppStore((state) => state.uiPrefs)
@@ -58,18 +74,22 @@ export function TodayView() {
         right={<ListOptionsMenu variant="nav" />}
       />
 
+      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
+
       {total === 0 ? (
         <EmptyState
           icon={<NavIcon name="today" size={32} />}
-          title="今天还没有安排"
-          action={{ label: "从随时挑选", onClick: () => navigate({ type: "anytime" }) }}
+          title={filtered ? "没有带该标签的任务" : "今天还没有安排"}
+          action={
+            filtered ? undefined : { label: "从随时挑选", onClick: () => navigate({ type: "anytime" }) }
+          }
         />
       ) : (
         <>
           {showCalendar && <CalendarEventSection dayKey={today} />}
 
           {normalWithDraft.length > 0 && (
-            <TaskList tasks={normalWithDraft} view={view} groupKey="today" />
+            <TaskList tasks={normalWithDraft} view={view} groupKey="today" dragDisabled={filtered} />
           )}
 
           {eveningWithDraft.length > 0 && (
@@ -78,7 +98,7 @@ export function TodayView() {
                 <Moon className="size-[18px] text-evening md:size-4" strokeWidth={1.8} />
                 <span>今晚</span>
               </h2>
-              <TaskList tasks={eveningWithDraft} view={view} groupKey="today-evening" />
+              <TaskList tasks={eveningWithDraft} view={view} groupKey="today-evening" dragDisabled={filtered} />
               {!editingId && (
                 <NewTaskGhost label="添加到今晚" onClick={() => newTask({ evening: true })} />
               )}

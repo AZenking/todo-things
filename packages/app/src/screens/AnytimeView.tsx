@@ -1,12 +1,20 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { EmptyState } from "@/components/EmptyState"
 import { NewTaskGhost } from "@/components/NewTaskGhost"
+import { TagFilterRow } from "@/components/TagFilterRow"
 import { TaskList } from "@/components/TaskList"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon, ProgressRing } from "@todo-things/ui"
 import type { Task, View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
-import { areaProgress, isAnytimeTask, projectProgress, sortTasks } from "@todo-things/core"
+import {
+  areaProgress,
+  filterTasksByEffectiveTag,
+  isAnytimeTask,
+  projectProgress,
+  sortTasks,
+  viewFilterTagIds,
+} from "@todo-things/core"
 import { useAppStore } from "@/store"
 
 interface AnyGroup {
@@ -33,14 +41,21 @@ export function AnytimeView() {
   const toggleAnytimeExpanded = useAppStore((state) => state.toggleAnytimeExpanded)
   const navigate = useAppStore((state) => state.navigate)
   const newTask = useAppStore((state) => state.newTask)
+  const tags = useAppStore((state) => state.tags)
+  const areas = useAppStore((state) => state.areas)
+  const [filterTagId, setFilterTagId] = useState<string | null>(null)
+  const filtered = filterTagId !== null
 
   const view = useMemo<View>(() => ({ type: "anytime" }), [])
-  const actionable = tasks.filter(
+  const actionableBase = tasks.filter(
     (task) => isAnytimeTask(task, today) || completionGhosts[task.id] === true,
   )
+  const chipIds = viewFilterTagIds(actionableBase, projects, areas, tags)
+  const filterTags = tags.filter((tag) => chipIds.includes(tag.id))
+  // Filter before grouping so counts, progress and empty groups all follow the filter.
+  const actionable = filterTasksByEffectiveTag(actionableBase, filterTagId, projects, areas)
   const draftProjectId = draft ? (draft.projectId ?? null) : undefined
   const draftAreaId = draft ? (draft.areaId ?? null) : undefined
-  const areas = useAppStore((state) => state.areas)
 
   const groups: AnyGroup[] = []
   for (const area of areas) {
@@ -113,11 +128,13 @@ export function AnytimeView() {
         title="随时"
       />
 
+      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
+
       {groups.length === 0 ? (
         <EmptyState
           icon={<NavIcon name="anytime" size={32} />}
-          title="暂时没有可执行的任务"
-          action={{ label: "新建任务", onClick: () => newTask() }}
+          title={filtered ? "没有带该标签的任务" : "暂时没有可执行的任务"}
+          action={filtered ? undefined : { label: "新建任务", onClick: () => newTask() }}
         />
       ) : (
         <div>
@@ -190,6 +207,7 @@ export function AnytimeView() {
                       tasks={displayed}
                       view={view}
                       groupKey={`anytime:${group.key}`}
+                      dragDisabled={filtered}
                     />
                     {group.tasks.length > 3 && (
                       <button

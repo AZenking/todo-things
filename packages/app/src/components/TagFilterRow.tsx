@@ -18,18 +18,19 @@ export function TagFilterRow({
 }) {
   if (tags.length === 0) return null
   return (
+    // One horizontal, swipeable row on every viewport (主人要求: 移动端可横向滑动).
     <div
       role="group"
       aria-label="按标签筛选"
       data-testid="tag-filter-row"
-      className="mb-5 mt-3 flex flex-wrap items-center gap-1"
+      className="mb-5 mt-3 flex items-center gap-1 overflow-x-auto whitespace-nowrap"
     >
       <button
         type="button"
         data-filter-tag="all"
         aria-pressed={value === null}
         className={cn(
-          "min-h-11 rounded-full px-3 text-[14px] font-medium leading-6 outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-7 md:px-2.5",
+          "min-h-11 shrink-0 rounded-full px-3 text-[14px] font-medium leading-6 outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-7 md:px-2.5",
           value === null ? "bg-hover text-ink" : "text-muted hover:bg-hover hover:text-ink",
         )}
         onClick={() => onChange(null)}
@@ -43,7 +44,7 @@ export function TagFilterRow({
           data-filter-tag={tag.id}
           aria-pressed={value === tag.id}
           className={cn(
-            "flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[14px] font-medium leading-6 outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-7 md:px-2.5",
+            "flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-medium leading-6 outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:min-h-7 md:px-2.5",
             value === tag.id ? "bg-hover text-ink" : "text-muted hover:bg-hover hover:text-ink",
           )}
           onClick={() => onChange(value === tag.id ? null : tag.id)}

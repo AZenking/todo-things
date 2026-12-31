@@ -1,13 +1,20 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { CalendarDays } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
 import { ListOptionsMenu } from "@/components/ListOptionsMenu"
+import { TagFilterRow } from "@/components/TagFilterRow"
 import { TaskList } from "@/components/TaskList"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon } from "@todo-things/ui"
 import { fullDateText } from "@todo-things/core"
 import type { View } from "@todo-things/core"
-import { isUpcomingTask, sortTasks, upcomingDates } from "@todo-things/core"
+import {
+  filterTasksByEffectiveTag,
+  isUpcomingTask,
+  sortTasks,
+  upcomingDates,
+  viewFilterTagIds,
+} from "@todo-things/core"
 import { useAppStore } from "@/store"
 import { CalendarEventSection } from "@/components/CalendarEventSection"
 
@@ -16,14 +23,22 @@ export function UpcomingView() {
   const today = useAppStore((state) => state.today)
   const sortOrders = useAppStore((state) => state.sortOrders)
   const navigate = useAppStore((state) => state.navigate)
+  const projects = useAppStore((state) => state.projects)
+  const areas = useAppStore((state) => state.areas)
+  const tags = useAppStore((state) => state.tags)
   // Completed rows linger ~2s in place (Things 3 fade-out); they still group by
   // their (future) date, so an expired-date ghost simply does not render.
   const completionGhosts = useAppStore((state) => state.completionGhosts)
+  const [filterTagId, setFilterTagId] = useState<string | null>(null)
+  const filtered = filterTagId !== null
 
   const view = useMemo<View>(() => ({ type: "upcoming" }), [])
   const upcomingTasks = tasks.filter(
     (task) => isUpcomingTask(task, today) || completionGhosts[task.id] === true,
   )
+  const chipIds = viewFilterTagIds(upcomingTasks, projects, areas, tags)
+  const filterTags = tags.filter((tag) => chipIds.includes(tag.id))
+  const visibleUpcoming = filterTasksByEffectiveTag(upcomingTasks, filterTagId, projects, areas)
   const dates = upcomingDates(tasks, today)
 
   // One query covers today..last Upcoming day; Today shares the cache.
@@ -44,6 +59,8 @@ export function UpcomingView() {
         right={<ListOptionsMenu variant="nav" />}
       />
 
+      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
+
       {dates.length === 0 ? (
         <EmptyState
           icon={<NavIcon name="upcoming" size={32} />}
@@ -54,12 +71,13 @@ export function UpcomingView() {
         <div>
           {dates.map((date, index) => {
             const dayTasks = sortTasks(
-              upcomingTasks.filter(
+              visibleUpcoming.filter(
                 (task) => task.plannedDate === date || task.deadlineDate === date,
               ),
               `upcoming:${date}`,
               sortOrders,
             )
+            if (dayTasks.length === 0 && filtered) return null
             return (
               <section key={date} className={index > 0 ? "mt-8" : undefined}>
                 <h2 className="mb-2 flex items-center gap-2 border-b border-line pb-2 text-[18px] font-semibold leading-[26px] text-ink md:text-[16px] md:leading-6">
@@ -74,6 +92,7 @@ export function UpcomingView() {
                   view={view}
                   groupKey={`upcoming:${date}`}
                   planBadgeDate={date}
+                  dragDisabled={filtered}
                 />
               </section>
             )

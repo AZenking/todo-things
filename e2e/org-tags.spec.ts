@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { createTask, gotoApp } from "./helpers"
+import { createTask, gotoApp, openView } from "./helpers"
 
 test.describe("ORG 领域/项目/Heading + TAG 标签", () => {
 	test("ORG-01 新建列表菜单可打开且含项目/领域", async ({ page }) => {
@@ -37,6 +37,41 @@ test.describe("ORG 领域/项目/Heading + TAG 标签", () => {
 		await page.locator("aside").getByText("行前准备").click()
 		// 进度环为 svg 元素
 		await expect(page.locator("svg").first()).toBeVisible()
+	})
+
+	test("FILTER-01 顶栏标签筛选（今天视图）与任务行胶囊", async ({ page }) => {
+		await gotoApp(page)
+		await openView(page, "today")
+		const bar = page.getByRole("group", { name: "按标签筛选" })
+		await expect(bar).toBeVisible()
+		// chips: 全部 + seed 的四个标签
+		await expect(bar.locator('[data-filter-tag="all"]')).toBeVisible()
+		await expect(bar.locator('[data-filter-tag]')).toHaveCount(5)
+		// 任务行标签为描边胶囊样式（rounded-full + border）
+		const focusRow = page.locator('[data-task-row]').filter({ hasText: "整理本周用户访谈记录" })
+		// meta renders per breakpoint; the desktop variant is the visible one here
+		await expect(focusRow.locator("span.rounded-full.border:visible", { hasText: "专注" }).first()).toBeVisible()
+		// 点 出行 → 只剩机票行
+		await bar.locator('[data-filter-tag="tag-travel"]').click()
+		const rows = page.locator('[data-task-row]')
+		await expect(rows.filter({ hasText: "订去程机票" })).toBeVisible()
+		await expect(rows.filter({ hasText: "整理本周用户访谈记录" })).toHaveCount(0)
+		await expect(bar.locator('[data-filter-tag="tag-travel"]')).toHaveAttribute("aria-pressed", "true")
+		// 再点同一标签 → 取消筛选
+		await bar.locator('[data-filter-tag="tag-travel"]').click()
+		await expect(rows.filter({ hasText: "整理本周用户访谈记录" })).toBeVisible()
+		// 全部 清除
+		await bar.locator('[data-filter-tag="tag-focus"]').click()
+		await expect(rows.filter({ hasText: "回复设计评审邮件" })).toHaveCount(0)
+		await bar.locator('[data-filter-tag="all"]').click()
+		await expect(rows.filter({ hasText: "回复设计评审邮件" })).toBeVisible()
+		// 切换视图后筛选重置为全部
+		await bar.locator('[data-filter-tag="tag-reading"]').click()
+		await expect(rows.filter({ hasText: "读完《设计心理学》第三章" })).toBeVisible()
+		await expect(rows.filter({ hasText: "整理本周用户访谈记录" })).toHaveCount(0)
+		await openView(page, "inbox")
+		await openView(page, "today")
+		await expect(rows.filter({ hasText: "整理本周用户访谈记录" })).toBeVisible()
 	})
 
 	test("TAG-01 项目筛选行渲染（标签来自任务）与筛选", async ({ page }) => {

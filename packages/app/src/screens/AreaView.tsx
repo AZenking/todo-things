@@ -3,6 +3,7 @@ import { Plus } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
 import { ListOptionsMenu } from "@/components/ListOptionsMenu"
 import { NewTaskGhost } from "@/components/NewTaskGhost"
+import { TagFilterRow } from "@/components/TagFilterRow"
 import { TaskList } from "@/components/TaskList"
 import { EntityTagPicker } from "@/components/pickers/EntityTagPicker"
 import { Textarea } from "@todo-things/ui"
@@ -10,7 +11,13 @@ import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon, ProgressRing, TagDot } from "@todo-things/ui"
 import type { View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
-import { areaProgress, projectProgress, sortTasks } from "@todo-things/core"
+import {
+  areaProgress,
+  filterTasksByEffectiveTag,
+  projectProgress,
+  sortTasks,
+  viewFilterTagIds,
+} from "@todo-things/core"
 import { useAppStore } from "@/store"
 
 export function AreaView({ areaId }: { areaId: string }) {
@@ -63,10 +70,18 @@ export function AreaView({ areaId }: { areaId: string }) {
       (task.status === "open" || completionGhosts[task.id] === true) &&
       task.areaId === area.id,
   )
+  const [filterTagId, setFilterTagId] = useState<string | null>(null)
+  const filtered = filterTagId !== null
   const progress = areaProgress(tasks, area.id, projects)
   const directBase = sortTasks(openTasks, `area:${area.id}`, sortOrders)
   const draftHere = draft && draft.areaId === area.id && !draft.projectId ? draft : null
-  const directTasks = draftHere ? [...directBase, draftHere] : directBase
+  // Unified view chips: the tags the area page's direct rows carry effectively.
+  const chipIds = viewFilterTagIds(openTasks, projects, areas, tags)
+  const filterTags = filterTagId
+    ? tags.filter((tag) => tag.id === filterTagId)
+    : tags.filter((tag) => chipIds.includes(tag.id))
+  const visibleDirect = filterTasksByEffectiveTag(directBase, filterTagId, projects, areas)
+  const directTasks = draftHere && !filterTagId ? [...visibleDirect, draftHere] : visibleDirect
   const areaTags = area.tagIds
     .map((id) => tags.find((tag) => tag.id === id))
     .filter((tag): tag is NonNullable<typeof tag> => !!tag)
@@ -152,8 +167,12 @@ export function AreaView({ areaId }: { areaId: string }) {
         className="mb-9 mt-2 min-h-0 resize-none overflow-hidden border-0 bg-transparent p-0 text-[16px] font-normal leading-6 text-muted outline-none placeholder:text-hint focus-visible:border-0 focus-visible:ring-0 md:mb-[39px] md:mt-[7px] md:text-[14px] md:leading-[22px]"
       />
 
+      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
+
       {directTasks.length > 0 ? (
-        <TaskList tasks={directTasks} view={view} groupKey={`area:${area.id}`} />
+        <TaskList tasks={directTasks} view={view} groupKey={`area:${area.id}`} dragDisabled={filtered} />
+      ) : filtered ? (
+        <EmptyState icon={<NavIcon name="area" size={32} />} title="没有带该标签的任务" />
       ) : (
         !editingId && <NewTaskGhost label="新建待办事项" desktop onClick={() => createTask()} />
       )}

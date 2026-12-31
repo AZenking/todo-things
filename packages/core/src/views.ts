@@ -145,36 +145,6 @@ export function effectiveAreaId(task: Task, projects: Project[]): string | null 
   return null
 }
 
-/**
- * Tag filter row for a project page: the union of the project's own tags, its area's
- * tags and the tags its open tasks carry themselves, ordered by the tag list order.
- */
-export function projectFilterTagIds(
-  projectId: string,
-  tasks: Task[],
-  projects: Project[],
-  areas: Area[],
-  tags: { id: string; order?: number }[],
-): string[] {
-  const project = projects.find((p) => p.id === projectId)
-  if (!project) return []
-  const ids = new Set<string>()
-  for (const id of project.tagIds) ids.add(id)
-  if (project.areaId) {
-    const area = areas.find((a) => a.id === project.areaId)
-    if (area) for (const id of area.tagIds) ids.add(id)
-  }
-  for (const task of tasks) {
-    if (task.projectId !== projectId || !isOpen(task)) continue
-    for (const id of task.tagIds) ids.add(id)
-  }
-  const rank = (id: string) => {
-    const tag = tags.find((t) => t.id === id)
-    return tag?.order ?? Number.MAX_SAFE_INTEGER
-  }
-  return [...ids].sort((a, b) => rank(a) - rank(b))
-}
-
 export function isTaskVisibleInView(
   task: Task,
   view: View,
@@ -274,10 +244,12 @@ export function isProjectLaterTask(task: Task, today: string): boolean {
 }
 
 /**
- * Tag filter chips for the logbook (Things 3 实测 #1): the tags its finished rows
- * carry directly or inherit from their container, ordered by tag list order.
+ * Tag filter chips (主人要求 2026-12-31, all task views): the tags the view's rows
+ * carry effectively (own + inherited from project/area), deduped, ordered by tag
+ * list order. The caller passes the view's unfiltered task list; an empty list
+ * yields no chips. Replaces the per-view logbook/project variants.
  */
-export function logbookFilterTagIds(
+export function viewFilterTagIds(
   tasks: Task[],
   projects: Project[],
   areas: Area[],
@@ -285,11 +257,25 @@ export function logbookFilterTagIds(
 ): string[] {
   const ids = new Set<string>()
   for (const task of tasks) {
-    if (task.status !== "completed" && task.status !== "canceled") continue
     for (const id of effectiveTagIds(task, projects, areas)) ids.add(id)
   }
   const rank = (id: string) => tags.find((tag) => tag.id === id)?.order ?? Number.MAX_SAFE_INTEGER
   return [...ids].sort((a, b) => rank(a) - rank(b))
+}
+
+/**
+ * The view tag-filter semantics: keep rows whose effective tags include the picked
+ * tag. `null` (the 全部 chip) is a pass-through, so filtering never touches data,
+ * order or drag state of the underlying list.
+ */
+export function filterTasksByEffectiveTag(
+  tasks: Task[],
+  tagId: string | null,
+  projects: Project[],
+  areas: Area[],
+): Task[] {
+  if (!tagId) return tasks
+  return tasks.filter((task) => effectiveTagIds(task, projects, areas).includes(tagId))
 }
 
 export function projectPath(task: Task, projects: Project[], headings: Heading[]): string | null {

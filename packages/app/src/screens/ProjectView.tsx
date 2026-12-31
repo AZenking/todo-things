@@ -13,11 +13,11 @@ import { NavIcon, ProgressRing } from "@todo-things/ui"
 import type { View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
 import {
-  effectiveTagIds,
+  filterTasksByEffectiveTag,
   isProjectLaterTask,
-  projectFilterTagIds,
   projectProgress,
   sortTasks,
+  viewFilterTagIds,
 } from "@todo-things/core"
 import { useAppStore } from "@/store"
 
@@ -93,11 +93,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
       (task.status === "open" || completionGhosts[task.id] === true) &&
       task.projectId === project.id,
   )
-  const tagFiltered = filterTagId
-    ? allProjectTasks.filter((task) =>
-        effectiveTagIds(task, projects, areas).includes(filterTagId),
-      )
-    : allProjectTasks
+  const tagFiltered = filterTasksByEffectiveTag(allProjectTasks, filterTagId, projects, areas)
   // Things 3 实测 GAP-02: Someday/future-planned rows gray out at the page bottom
   // under 隐藏稍后项 instead of sitting inline with the active list.
   const openTasks = tagFiltered.filter((task) => !isProjectLaterTask(task, today))
@@ -107,11 +103,11 @@ export function ProjectView({ projectId }: { projectId: string }) {
     sortOrders,
   )
   const progress = projectProgress(tasks, project.id)
+  // Unified view chips (主人要求 2026-12-31): tags the page's rows carry effectively.
+  const chipIds = viewFilterTagIds(allProjectTasks, projects, areas, tags)
   const filterTags = filterTagId
     ? tags.filter((tag) => tag.id === filterTagId)
-    : tags.filter((tag) =>
-        projectFilterTagIds(project.id, tasks, projects, areas, tags).includes(tag.id),
-      )
+    : tags.filter((tag) => chipIds.includes(tag.id))
 
   const ungroupedBase = sortTasks(
     openTasks.filter((task) => !task.headingId),

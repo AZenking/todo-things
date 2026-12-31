@@ -183,11 +183,12 @@ export function TaskRow({
   const meta = (
     <>
       {taskTags.map((tag) => (
+        // 截图样式: outlined rounded pill, color kept as a small dot inside.
         <span
           key={tag.id}
-          className="inline-flex items-center gap-1.5 text-[13px] font-normal leading-[18px] text-muted"
+          className="inline-flex items-center gap-1 rounded-full border border-line px-2 text-[12px] font-normal leading-[20px] text-muted"
         >
-          <TagDot color={tag.color} />
+          <TagDot color={tag.color} className="size-1.5" />
           {tag.name}
         </span>
       ))}

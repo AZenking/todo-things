@@ -12,10 +12,10 @@ import {
   isSomeday,
   isTaskVisibleInView,
   isTodayTask,
+  filterTasksByEffectiveTag,
   isUpcomingTask,
-  logbookFilterTagIds,
-  projectFilterTagIds,
   projectPath,
+  viewFilterTagIds,
   projectProgress,
   sortTasks,
   taskContext,
@@ -185,24 +185,42 @@ describe("areas and tag inheritance", () => {
     expect(areaProgress(tasks, "missing", tagProjects)).toEqual({ done: 0, total: 0 })
   })
 
-  it("collects project filter tags from project, area and open tasks", () => {
-    const tasks = [
+  it("collects view filter chips from the rows the caller passes, deduped in tag order", () => {
+    // Project page rows: inherited area/project tags flow in via effectiveTagIds.
+    const projectRows = [
       task({ id: "e", projectId: "p1", tagIds: ["tag-own"] }),
       task({ id: "done", projectId: "p1", tagIds: ["tag-done"], status: "completed" }),
-      task({ id: "other", projectId: "p2", tagIds: ["tag-x"] }),
     ]
-    const tags = [
+    const ordered = [
       { id: "tag-area", order: 0 },
       { id: "tag-project", order: 1 },
       { id: "tag-own", order: 2 },
       { id: "tag-done", order: 3 },
       { id: "tag-x", order: 4 },
     ]
-    expect(projectFilterTagIds("p1", tasks, tagProjects, areas, tags)).toEqual([
+    expect(viewFilterTagIds(projectRows, tagProjects, areas, ordered)).toEqual([
       "tag-area",
       "tag-project",
       "tag-own",
+      "tag-done",
     ])
+    // Unknown tags (deleted mid-session) sort last instead of crashing.
+    expect(viewFilterTagIds([task({ id: "u", tagIds: ["gone"] })], tagProjects, areas, [])).toEqual(["gone"])
+  })
+
+  it("filterTasksByEffectiveTag keeps inherited-tag rows and passes through null", () => {
+    const rows = [
+      task({ id: "own", tagIds: ["tag-own"] }),
+      task({ id: "inherit", projectId: "p1" }),
+      task({ id: "plain" }),
+    ]
+    expect(filterTasksByEffectiveTag(rows, null, tagProjects, areas)).toBe(rows)
+    // tag-project comes only from p1's tags — inheritance must satisfy the filter.
+    expect(
+      filterTasksByEffectiveTag(rows, "tag-project", tagProjects, areas).map((t) => t.id),
+    ).toEqual(["inherit"])
+    expect(filterTasksByEffectiveTag(rows, "tag-own", tagProjects, areas).map((t) => t.id)).toEqual(["own"])
+    expect(filterTasksByEffectiveTag(rows, "none", tagProjects, areas)).toEqual([])
   })
 
   it("shows open tasks carrying the tag (directly or inherited) in the tag view", () => {
@@ -316,15 +334,15 @@ describe("logbook and project later-item helpers (Things 3 实测 GAP)", () => {
     expect(isProjectLaterTask(task({ id: "e", status: "completed", someday: true }), TODAY)).toBe(false)
   })
 
-  it("logbookFilterTagIds unions own and inherited tags of finished rows in tag order", () => {
+  it("viewFilterTagIds unions own and inherited tags of logbook rows in tag order", () => {
     const projectWithTags = { ...projects[0]!, tagIds: ["t1"] }
     const finished = [
       task({ id: "f1", status: "completed", tagIds: ["t2"] }),
       task({ id: "f2", status: "canceled", projectId: "p1" }),
-      task({ id: "f3", status: "open", tagIds: ["t1"] }),
     ]
-    // Open rows and untagged finished rows contribute nothing; f2 inherits t1 via p1.
-    expect(logbookFilterTagIds(finished, [projectWithTags], areas, tags)).toEqual(["t1", "t2"])
+    // f2 inherits t1 via p1; the caller passes only finished rows, so open rows
+    // never contribute (the old logbook-specific behavior, now generalized).
+    expect(viewFilterTagIds(finished, [projectWithTags], areas, tags)).toEqual(["t1", "t2"])
   })
 })
 

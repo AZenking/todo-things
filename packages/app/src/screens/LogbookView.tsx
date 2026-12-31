@@ -5,7 +5,7 @@ import { TaskList } from "@/components/TaskList"
 import { TagFilterRow } from "@/components/TagFilterRow"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon } from "@todo-things/ui"
-import { dateText, effectiveTagIds, logbookFilterTagIds, timestampToKey } from "@todo-things/core"
+import { dateText, filterTasksByEffectiveTag, timestampToKey, viewFilterTagIds } from "@todo-things/core"
 import type { Task, View } from "@todo-things/core"
 import { useAppStore } from "@/store"
 
@@ -27,12 +27,11 @@ export function LogbookView() {
   const finishedAll = tasks
     .filter((task) => task.status === "completed" || task.status === "canceled")
     .sort((a, b) => finishedAt(b) - finishedAt(a))
+  const chipIds = viewFilterTagIds(finishedAll, projects, areas, tags)
   const filterTags = filterTagId
     ? tags.filter((tag) => tag.id === filterTagId)
-    : tags.filter((tag) => logbookFilterTagIds(finishedAll, projects, areas, tags).includes(tag.id))
-  const finished = filterTagId
-    ? finishedAll.filter((task) => effectiveTagIds(task, projects, areas).includes(filterTagId))
-    : finishedAll
+    : tags.filter((tag) => chipIds.includes(tag.id))
+  const finished = filterTasksByEffectiveTag(finishedAll, filterTagId, projects, areas)
 
   const groups = new Map<string, Task[]>()
   for (const task of finished) {
