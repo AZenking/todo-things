@@ -179,8 +179,14 @@ export interface AppStoreActions {
   /** Moves a task into an area (clears project/heading) or out to uncategorized (null). */
   moveTaskToArea: (id: string, areaId: string | null) => boolean
   setTaskHeading: (id: string, headingId: string | null) => boolean
-  toggleTaskTag: (id: string, tagId: string) => void
-  createTagAndToggle: (id: string, name: string) => Promise<void>
+  /**
+   * Editor tag picker (single-select, owner decision 2026-12-30): sets the task's own
+   * tags to exactly [tagId]; null clears them. Inherited project/area tags are
+   * display-only and never written here.
+   */
+  setTaskOwnTag: (id: string, tagId: string | null) => void
+  /** Creates the tag when missing, then sets it as the task's single own tag. */
+  createTagAndSet: (id: string, name: string) => Promise<void>
   addChecklistItem: (taskId: string, afterItemId?: string) => string
   updateChecklistItem: (
     taskId: string,

@@ -52,16 +52,38 @@ test.describe("ORG 领域/项目/Heading + TAG 标签", () => {
 		await expect(page.locator("[data-task-row]").first()).toBeVisible()
 	})
 
-	test("TAG-01b 任务标签添加（编辑器标签面板）", async ({ page }) => {
+	test("TAG-01b 任务标签单选（编辑器标签面板）：点选替换、再点取消", async ({ page }) => {
 		await gotoApp(page)
 		const row = await createTask(page, "E2E-标签任务X")
 		await row.click()
-		// 编辑器工具栏「标签」图标按钮（无标签任务只有这个入口）
-		await page.getByLabel("标签", { exact: true }).click()
-		await page.getByRole("option", { name: "工作" }).or(page.locator('[cmdk-item]').filter({ hasText: "工作" })).first().click()
-		await page.keyboard.press("Escape")
-		// 行内出现标签胶囊（#工作），或已选标签后出现「编辑标签」值按钮
+		const openPanel = async () => {
+			// 选过标签后入口变成「编辑标签」，未选时是「标签」
+			await page.getByLabel("编辑标签").or(page.getByLabel("标签", { exact: true })).first().click()
+			return page.locator('[cmdk-root]')
+		}
+		// 首次选择：点「工作」即设为唯一自身标签，面板关闭
+		let panel = await openPanel()
+		await panel.locator('[cmdk-item]').filter({ hasText: "工作" }).first().click()
+		await expect(panel).toHaveCount(0)
 		await expect(row.getByText("#工作").or(page.getByLabel("编辑标签")).first()).toBeVisible()
+		// 重开：工作带选中态，且同一时刻仅一个选中
+		panel = await openPanel()
+		await expect(panel.locator('[cmdk-item][data-checked]').filter({ hasText: "工作" })).toHaveCount(1)
+		await expect(panel.locator('[cmdk-item][data-checked]')).toHaveCount(1)
+		// 选 专注 → 替换（不叠加），面板关闭
+		await panel.locator('[cmdk-item]').filter({ hasText: "专注" }).first().click()
+		await expect(panel).toHaveCount(0)
+		await expect(row.getByText("#专注").or(page.getByLabel("编辑标签")).first()).toBeVisible()
+		// 重开确认只有 专注 选中
+		panel = await openPanel()
+		await expect(panel.locator('[cmdk-item][data-checked]').filter({ hasText: "专注" })).toHaveCount(1)
+		await expect(panel.locator('[cmdk-item][data-checked]')).toHaveCount(1)
+		// 再点当前标签 → 清空自身标签
+		await panel.locator('[cmdk-item]').filter({ hasText: "专注" }).first().click()
+		await expect(panel).toHaveCount(0)
+		await page.keyboard.press("Escape")
+		await expect(row.getByText("#专注")).toHaveCount(0)
+		await expect(row.getByText("#工作")).toHaveCount(0)
 	})
 
 	test.fixme("TASK-06 标签视图可达", async () => {

@@ -407,19 +407,55 @@ describe("ordering, projects and tags", () => {
     h = createHarness({ tasks: [makeTask()] })
     await h.store.getState().initialize()
     h.storage.failTag = new Error("tag failed")
-    await h.store.getState().createTagAndToggle("t1", "Focus")
+    await h.store.getState().createTagAndSet("t1", "Focus")
     expect(h.store.getState().tags).toEqual([])
     expect(h.store.getState().tasks[0]?.tagIds).toEqual([])
     expect(h.notices.at(-1)?.message).toBe("保存标签失败，请重试")
 
     h.storage.failTag = null
-    await h.store.getState().createTagAndToggle("t1", "Focus")
+    await h.store.getState().createTagAndSet("t1", "Focus")
     await settle()
     const tag = h.store.getState().tags.find((item) => item.name === "Focus")
     expect(tag).toBeTruthy()
     expect(h.storage.tags.has(tag!.id)).toBe(true)
     expect(h.store.getState().tasks[0]?.tagIds).toEqual([tag!.id])
     expect(h.storage.tasks.get("t1")?.tagIds).toEqual([tag!.id])
+  })
+
+  it("editor tag picker is single-select: one own tag, reselect clears (GAP owner decision)", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "t1", tagIds: ["tag-a", "tag-b"] })],
+      tags: [
+        { id: "tag-a", name: "工作", order: 0 },
+        { id: "tag-b", name: "专注", order: 1 },
+        { id: "tag-c", name: "出行", order: 2 },
+      ],
+    })
+    await h.store.getState().initialize()
+    // Picking 出行 replaces both existing own tags.
+    h.store.getState().setTaskOwnTag("t1", "tag-c")
+    await settle()
+    expect(h.store.getState().tasks[0]?.tagIds).toEqual(["tag-c"])
+    expect(h.storage.tasks.get("t1")?.tagIds).toEqual(["tag-c"])
+    // Clearing (picker passes null when the current tag is clicked again) empties own tags.
+    h.store.getState().setTaskOwnTag("t1", null)
+    await settle()
+    expect(h.store.getState().tasks[0]?.tagIds).toEqual([])
+    expect(h.storage.tasks.get("t1")?.tagIds).toEqual([])
+  })
+
+  it("createTagAndSet replaces existing own tags with the new single tag", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "t1", tagIds: ["tag-a", "tag-b"] })],
+      tags: [{ id: "tag-a", name: "工作", order: 0 }],
+    })
+    await h.store.getState().initialize()
+    await h.store.getState().createTagAndSet("t1", "居家")
+    await settle()
+    const created = h.store.getState().tags.find((tag) => tag.name === "居家")
+    expect(created).toBeTruthy()
+    expect(h.store.getState().tasks[0]?.tagIds).toEqual([created!.id])
+    expect(h.storage.tasks.get("t1")?.tagIds).toEqual([created!.id])
   })
 })
 

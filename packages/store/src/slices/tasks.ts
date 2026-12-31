@@ -67,8 +67,8 @@ export function createTaskActions(
   | "moveTask"
   | "moveTaskToArea"
   | "setTaskHeading"
-  | "toggleTaskTag"
-  | "createTagAndToggle"
+  | "setTaskOwnTag"
+  | "createTagAndSet"
   | "addChecklistItem"
   | "updateChecklistItem"
   | "removeChecklistItem"
@@ -360,15 +360,19 @@ export function createTaskActions(
       return applyTaskUpdate(ctx, id, { headingId }, { undoLabel: label, requireTitle: true })
     },
 
-    toggleTaskTag: (id, tagId) => {
+    // Editor tag picker is single-select (owner decision): one own tag max, clicking
+    // the current one clears. Inherited project/area tags are display-only.
+    setTaskOwnTag: (id, tagId) => {
       const target = findTaskOrDraft(ctx, id)
       if (!target) return
-      const exists = target.tagIds.includes(tagId)
-      const tagIds = exists ? target.tagIds.filter((tag) => tag !== tagId) : [...target.tagIds, tagId]
+      const tagIds = tagId ? [tagId] : []
+      const same =
+        target.tagIds.length === tagIds.length && target.tagIds.every((t, index) => t === tagIds[index])
+      if (same) return
       ctx.get().updateTask(id, { tagIds }, { immediate: true })
     },
 
-    createTagAndToggle: async (id, name) => {
+    createTagAndSet: async (id, name) => {
       const trimmed = name.trim()
       if (!trimmed) return
       const state = ctx.get()
@@ -387,9 +391,7 @@ export function createTaskActions(
       }
       const target = findTaskOrDraft(ctx, id)
       if (!target) return
-      if (!target.tagIds.includes(tag.id)) {
-        ctx.get().updateTask(id, { tagIds: [...target.tagIds, tag.id] }, { immediate: true })
-      }
+      ctx.get().updateTask(id, { tagIds: [tag.id] }, { immediate: true })
     },
 
     addChecklistItem: (taskId, afterItemId) => {
