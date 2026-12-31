@@ -49,8 +49,12 @@ test.describe("ORG 领域/项目/Heading + TAG 标签", () => {
 		await expect(bar.locator('[data-filter-tag]')).toHaveCount(5)
 		// 任务行标签为描边胶囊样式（rounded-full + border）
 		const focusRow = page.locator('[data-task-row]').filter({ hasText: "整理本周用户访谈记录" })
-		// meta renders per breakpoint; the desktop variant is the visible one here
-		await expect(focusRow.locator("span.rounded-full.border:visible", { hasText: "专注" }).first()).toBeVisible()
+		// 标签胶囊在标题行内：与标题同一 flex 容器（紧邻标题与小图标），不在右侧元数据区
+		const pill = focusRow.locator("span.rounded-full.border:visible", { hasText: "专注" }).first()
+		await expect(pill).toBeVisible()
+		const pillBox = await pill.boundingBox()
+		const rowBox = await focusRow.boundingBox()
+		expect(pillBox!.y).toBeLessThan(rowBox!.y + rowBox!.height / 2)
 		// 点 出行 → 只剩机票行
 		await bar.locator('[data-filter-tag="tag-travel"]').click()
 		const rows = page.locator('[data-task-row]')
@@ -90,7 +94,7 @@ test.describe("ORG 领域/项目/Heading + TAG 标签", () => {
 	test("TAG-01b 任务标签单选（编辑器标签面板）：点选替换、再点取消", async ({ page }) => {
 		await gotoApp(page)
 		const row = await createTask(page, "E2E-标签任务X")
-		await row.click()
+		await row.dblclick()
 		const openPanel = async () => {
 			// 选过标签后入口变成「编辑标签」，未选时是「标签」
 			await page.getByLabel("编辑标签").or(page.getByLabel("标签", { exact: true })).first().click()

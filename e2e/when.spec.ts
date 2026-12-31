@@ -5,7 +5,7 @@ test.describe("WHEN 计划/截止/今晚/某天", () => {
 	test("WHEN-02 计划明天后出现在计划视图", async ({ page }) => {
 		await gotoApp(page)
 		const row = await createTask(page, "E2E-计划明天任务")
-		await row.click()
+		await row.dblclick()
 		await page.getByLabel("安排日期").click()
 		await page.locator('[data-picker-option="明天"]').click()
 		await page.keyboard.press("Escape")
@@ -16,7 +16,7 @@ test.describe("WHEN 计划/截止/今晚/某天", () => {
 	test("WHEN-03 今晚任务进今天视图", async ({ page }) => {
 		await gotoApp(page)
 		const row = await createTask(page, "E2E-今晚任务")
-		await row.click()
+		await row.dblclick()
 		await page.getByLabel("安排日期").click()
 		await page.locator('[data-picker-option="今晚"]').click()
 		await page.keyboard.press("Escape")
@@ -27,7 +27,7 @@ test.describe("WHEN 计划/截止/今晚/某天", () => {
 	test("WHEN-05 某天任务进某天视图且保留项目", async ({ page }) => {
 		await gotoApp(page)
 		const row = await createTask(page, "E2E-某天任务")
-		await row.click()
+		await row.dblclick()
 		await page.getByLabel("安排日期").click()
 		await page.locator('[data-picker-option="某天"]').click()
 		await page.keyboard.press("Escape")

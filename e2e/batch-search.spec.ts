@@ -3,7 +3,7 @@ import { createTask, gotoApp, openView } from "./helpers"
 
 async function rowMenu(page: import("@playwright/test").Page, title: string, item: string | RegExp) {
 	const row = page.locator("[data-task-row]").filter({ hasText: title }).first()
-	await row.click()
+	await row.dblclick()
 	const editor = page.locator("[data-editor-root]").first()
 	await editor.getByLabel("更多操作").click()
 	await page.getByRole("menuitem", { name: item }).first().click()
@@ -59,7 +59,7 @@ test.describe("SEARCH 搜索", () => {
 	test("SEARCH-02 包含备注范围", async ({ page }) => {
 		await gotoApp(page)
 		const row = await createTask(page, "E2E-搜索备注")
-		await row.click()
+		await row.dblclick()
 		const notes = page.getByRole("textbox", { name: "备注" })
 		await notes.fill("独有备文关键词xyz")
 		await page.keyboard.press("Escape")

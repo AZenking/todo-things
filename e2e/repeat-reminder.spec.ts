@@ -33,7 +33,7 @@ test.describe("DUP 复制/转换", () => {
 		await gotoApp(page)
 		const srcRow = await createTask(page, "E2E-转换源任务B")
 		// 当前 app：转换为项目仅对带检查项的任务显示（Things 3 对任意任务可用，见 E2E-CASES.md GAP-12）
-		await srcRow.click()
+		await srcRow.dblclick()
 		await page.getByLabel("添加检查项").click()
 		await page.keyboard.type("E2E-转换检查项")
 		await page.keyboard.press("Enter")

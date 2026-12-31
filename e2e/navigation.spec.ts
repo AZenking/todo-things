@@ -43,8 +43,20 @@ test.describe("TASK 新建与编辑", () => {
 	test("TASK-02 标题编辑与 Esc 取消", async ({ page }) => {
 		await gotoApp(page)
 		const row = await createTask(page, "E2E-标题待改")
+		// 单击只聚焦：不展开编辑器（主人决定 2026-12-31），双击才展开
 		await row.click()
+		await expect(page.getByLabel("任务标题")).toHaveCount(0)
+		await row.dblclick()
+		await expect(page.getByLabel("任务标题")).toBeVisible()
+		await page.keyboard.press("Escape")
+		await expect(page.getByLabel("任务标题")).toHaveCount(0)
+		// 键盘 Enter 仍可展开（可访问性）
+		await row.focus()
 		await page.keyboard.press("Enter")
+		await expect(page.getByLabel("任务标题")).toBeVisible()
+		await page.keyboard.press("Escape")
+		await expect(page.getByLabel("任务标题")).toHaveCount(0)
+		await row.dblclick()
 		const input = page.getByLabel("任务标题")
 		await expect(input).toBeVisible()
 		await input.fill("E2E-标题已改")
@@ -61,17 +73,40 @@ test.describe("TASK 新建与编辑", () => {
 		expect(after).toBe(before)
 	})
 
+	test("TASK-02b 单击聚焦不选中不展开，⌘点击仍多选", async ({ page }) => {
+		await gotoApp(page)
+		const first = await createTask(page, "E2E-单击行A")
+		const second = await createTask(page, "E2E-单击行B")
+		// 单击第一行：聚焦落行，无选中态、无编辑器
+		await first.click()
+		await expect(first).toBeFocused()
+		await expect(first).not.toHaveAttribute("data-selected")
+		await expect(page.getByLabel("任务标题")).toHaveCount(0)
+		// 编辑器开着时单击另一行：关闭编辑器，不展开新行
+		// （编辑期间其余行是 aria-disabled 的 dnd-kit 行，用 force 跳过可点性检查）
+		await second.dblclick()
+		await expect(page.getByLabel("任务标题")).toBeVisible()
+		await first.click({ force: true })
+		await expect(page.getByLabel("任务标题")).toHaveCount(0)
+		await expect(second).not.toHaveAttribute("data-selected")
+		// ⌘点击：多选（批量栏出现），不展开
+		await first.click({ modifiers: ["Meta"] })
+		await second.click({ modifiers: ["Meta"] })
+		await expect(page.locator('[data-testid="selection-count"]')).toBeVisible()
+		await expect(page.getByLabel("任务标题")).toHaveCount(0)
+	})
+
 	test("TASK-04 备注编辑持久化", async ({ page }) => {
 		await gotoApp(page)
 		const row = await createTask(page, "E2E-带备注任务")
-		await row.click()
+		await row.dblclick()
 		const notes = page.getByRole("textbox", { name: "备注" })
 		await notes.fill("E2E 备注内容")
 		await page.keyboard.press("Escape")
 		await page.waitForTimeout(400)
 		await page.reload()
 		const row2 = page.locator("[data-task-row]").filter({ hasText: "E2E-带备注任务" })
-		await row2.click()
+		await row2.dblclick()
 		await expect(page.getByRole("textbox", { name: "备注" })).toHaveValue(/E2E 备注内容/)
 	})
 })

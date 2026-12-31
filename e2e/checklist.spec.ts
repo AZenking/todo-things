@@ -4,7 +4,7 @@ import { createTask, gotoApp } from "./helpers"
 test.describe("CHECKLIST 检查项", () => {
 	async function openEditorWithChecklist(page: import("@playwright/test").Page, title: string) {
 		const row = await createTask(page, title)
-		await row.click()
+		await row.dblclick()
 		await expect(page.getByLabel("添加检查项")).toBeVisible()
 		return row
 	}
@@ -30,7 +30,7 @@ test.describe("CHECKLIST 检查项", () => {
 		// 刷新持久化
 		await page.reload()
 		const row = page.locator("[data-task-row]").filter({ hasText: "E2E-清单任务" })
-		await row.click()
+		await row.dblclick()
 		await expect(page.locator('[data-checklist-input]').first()).toHaveValue("E2E-检查项甲")
 	})
 

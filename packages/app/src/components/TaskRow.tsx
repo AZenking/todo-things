@@ -52,6 +52,8 @@ export function TaskRow({
   const today = useAppStore((state) => state.today)
   const completionGhosts = useAppStore((state) => state.completionGhosts)
   const openEditor = useAppStore((state) => state.openEditor)
+  const closeEditor = useAppStore((state) => state.closeEditor)
+  const editingId = useAppStore((state) => state.editingId)
   const completeTask = useAppStore((state) => state.completeTask)
   const restoreTask = useAppStore((state) => state.restoreTask)
   const rowClickSelect = useAppStore((state) => state.rowClickSelect)
@@ -85,6 +87,9 @@ export function TaskRow({
   const pressOrigin = useRef<{ x: number; y: number } | null>(null)
   // Long-press opens the menu; the gesture's synthetic click must not fire.
   const suppressClickRef = useRef(false)
+  // Double-tap detection for touch (主人要求 2026-12-31: 双击/two quick taps expand).
+  const isTouchPress = useRef(false)
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null)
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null)
 
   const clearLongPress = () => {
@@ -103,6 +108,7 @@ export function TaskRow({
     listeners?.onPointerDown?.(event)
     pressOrigin.current = { x: event.clientX, y: event.clientY }
     pressMoved.current = false
+    isTouchPress.current = event.pointerType === "touch"
     if (event.pointerType !== "touch") return
     const { clientX, clientY } = event
     longPress.current = {
@@ -145,6 +151,21 @@ export function TaskRow({
     suppressClickRef.current = false
   }
 
+  /** A plain click: focus lands on the row only — never selects, never expands. */
+  const focusRow = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.currentTarget.focus()
+    // Clicking any row while an editor is open closes it (requirement #3).
+    closeEditor()
+  }
+
+  const handleDoubleClick = () => {
+    // A trailing double-click after drags must not open the editor; the next
+    // pointerdown resets the flags, so leave them untouched here.
+    if (suppressClickRef.current || pressMoved.current) return
+    if (editingId === task.id || !isOpenTask) return
+    openEditor(task.id)
+  }
+
   const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
     event.preventDefault()
     event.stopPropagation()
@@ -180,18 +201,20 @@ export function TaskRow({
     }
   }
 
+  // 标签胶囊紧跟标题（主人追加 2026-12-31）：标题 + 备注/检查项小图标之后，多标签顺序紧邻。
+  const titleTags = taskTags.map((tag) => (
+    // 截图样式: outlined rounded pill, color kept as a small dot inside.
+    <span
+      key={tag.id}
+      className="inline-flex items-center gap-1 rounded-full border border-line px-2 text-[12px] font-normal leading-[20px] text-muted"
+    >
+      <TagDot color={tag.color} className="size-1.5" />
+      {tag.name}
+    </span>
+  ))
+
   const meta = (
     <>
-      {taskTags.map((tag) => (
-        // 截图样式: outlined rounded pill, color kept as a small dot inside.
-        <span
-          key={tag.id}
-          className="inline-flex items-center gap-1 rounded-full border border-line px-2 text-[12px] font-normal leading-[20px] text-muted"
-        >
-          <TagDot color={tag.color} className="size-1.5" />
-          {tag.name}
-        </span>
-      ))}
       {task.repeatRule && (
         <span
           aria-label={task.repeatRule.anchor === "completion" ? "完成后重复" : "重复任务"}
@@ -250,8 +273,27 @@ export function TaskRow({
           rowClickSelect(task.id, { meta, shift })
           return
         }
-        if (isOpenTask) openEditor(task.id)
+        if (isTouchPress.current) {
+          // Touch: only a second tap inside the window expands; single tap focuses.
+          const now = Date.now()
+          const previous = lastTap.current
+          lastTap.current = { t: now, x: event.clientX, y: event.clientY }
+          if (
+            previous &&
+            now - previous.t < 350 &&
+            Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < 40
+          ) {
+            lastTap.current = null
+            if (isOpenTask && editingId !== task.id) openEditor(task.id)
+            return
+          }
+          focusRow(event)
+          return
+        }
+        // Mouse plain click: focus only (主人补充: 不选中、不高亮、不展开).
+        focusRow(event)
       }}
+      onDoubleClick={handleDoubleClick}
       onClickCapture={handleClickCapture}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -337,13 +379,16 @@ export function TaskRow({
               )}
             </span>
           )}
+          {titleTags}
         </div>
         {context && (
           <div className="break-words text-[14px] font-normal leading-5 text-muted md:hidden">
             {context}
           </div>
         )}
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 md:hidden">{meta}</div>
+        {(!!task.repeatRule || !!task.reminder || showPlanBadge || !!due) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 md:hidden">{meta}</div>
+        )}
       </div>
 
       <div className="hidden shrink-0 items-center gap-1.5 self-start md:flex md:h-[21px]">
