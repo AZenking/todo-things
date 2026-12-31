@@ -10,6 +10,7 @@
     "dev:desktop": "turbo run dev --filter=@todo-things/desktop",
     "build": "turbo run build",
     "build:web": "turbo run build --filter=@todo-things/web",
+    "build:web:pages": "turbo run build:pages --filter=@todo-things/web",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "pnpm build:web && playwright test",
