@@ -36,6 +36,7 @@ export function createSelectionActions(
   AppStoreActions,
   | "updateVisibleOrder"
   | "rowClickSelect"
+  | "swipeSelect"
   | "setMultiSelect"
   | "selectAllVisible"
   | "clearSelection"
@@ -248,6 +249,16 @@ export function createSelectionActions(
       // Plain click on a row selects it as the single/anchor selection (the row's own
       // click handler still opens the editor; the store keeps the selection coherent).
       ctx.set({ selection: [id], selectionAnchorId: id, multiSelect: false })
+    },
+
+    swipeSelect: (id) => {
+      const state = ctx.get()
+      if (!state.multiSelect) {
+        ctx.set({ selection: [id], selectionAnchorId: id, multiSelect: true })
+        return
+      }
+      if (state.selection.includes(id)) return
+      ctx.set({ selection: [...state.selection, id], selectionAnchorId: id })
     },
 
     setMultiSelect: (on) => {
@@ -524,6 +535,7 @@ export function createSelectionActions(
         selection: [],
         editingId: current.editingId === task.id ? null : current.editingId,
         draft: current.draft?.id === task.id ? null : current.draft,
+        draftPlacement: current.draft?.id === task.id ? null : current.draftPlacement,
       }))
       ctx.notify({
         type: "info",

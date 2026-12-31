@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react"
-import { Plus } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { Search } from "lucide-react"
 import type { View } from "@todo-things/core"
 import { Button, TooltipProvider, cn } from "@todo-things/ui"
 import { BottomDock } from "@/components/BottomDock"
-import { MobileToolbar } from "@/components/MobileToolbar"
+import { MobileToolbar } from "@/components/mobile/MobileToolbar"
+import { MobileNewTaskDrag } from "@/components/mobile/MobileNewTaskDrag"
 import { SidebarNav } from "@/components/SidebarNav"
 import { TaskDragRoot } from "@/components/TaskDragRoot"
 import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog"
@@ -11,11 +12,12 @@ import { ConvertDialog } from "@/components/dialogs/ConvertDialog"
 import { SettingsDialog } from "@/components/dialogs/SettingsDialog"
 import { SelectionBar } from "@/components/SelectionBar"
 import { HeadingDialog } from "@/components/dialogs/HeadingDialog"
-import { MobileNavDialog } from "@/components/dialogs/MobileNavDialog"
+import { MobileNavDialog } from "@/components/mobile/MobileNavDialog"
 import { MoveDialog } from "@/components/dialogs/MoveDialog"
 import { SearchDialog } from "@/components/dialogs/SearchDialog"
 import { TagManagerDialog } from "@/components/dialogs/TagManagerDialog"
-import { useMobileKeyboardOpen } from "@/hooks/useMobileKeyboardOpen"
+import { useIsMobile } from "@/hooks/useMediaQuery"
+import { usePullToSearch } from "@/hooks/usePullToSearch"
 import { AreaView } from "@/screens/AreaView"
 import { AnytimeView } from "@/screens/AnytimeView"
 import { InboxView } from "@/screens/InboxView"
@@ -43,29 +45,6 @@ function WindowDragStrip() {
       aria-hidden="true"
       className="fixed inset-x-0 top-0 z-40 h-[44px]"
     />
-  )
-}
-
-function FloatingNewButton() {
-  const view = useAppStore((state) => state.view)
-  const editingId = useAppStore((state) => state.editingId)
-  const newTask = useAppStore((state) => state.newTask)
-  const keyboardOpen = useMobileKeyboardOpen()
-  const hiddenView =
-    view.type === "upcoming" ||
-    view.type === "logbook" ||
-    view.type === "trash" ||
-    view.type === "tag"
-  if (hiddenView || editingId || keyboardOpen) return null
-  return (
-    <button
-      type="button"
-      aria-label="新建任务"
-      onClick={() => newTask()}
-      className="fixed bottom-[calc(16px+env(safe-area-inset-bottom))] right-5 z-30 inline-flex size-[52px] items-center justify-center rounded-full bg-button text-on-button shadow-[0_4px_16px_rgb(23_91_181_/_30%)] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-95 md:hidden"
-    >
-      <Plus className="size-[26px]" strokeWidth={1.8} />
-    </button>
   )
 }
 
@@ -134,6 +113,20 @@ export function AppShell() {
   const editingId = useAppStore((state) => state.editingId)
   const storeApi = useAppStoreApi()
   const mainRef = useRef<HTMLElement>(null)
+  // The shell renders <main> only once ready; the pull hook needs the element, so track it.
+  const [mainElement, setMainElement] = useState<HTMLElement | null>(null)
+  const pullContentRef = useRef<HTMLDivElement>(null)
+  const pullIndicatorRef = useRef<HTMLDivElement>(null)
+  const openSearch = useAppStore((state) => state.openSearch)
+  const isMobile = useIsMobile()
+  // Pull down at the top of the list to search (Things iPhone, phone-width touch only).
+  const pull = usePullToSearch({
+    scroller: mainElement,
+    content: pullContentRef,
+    indicator: pullIndicatorRef,
+    enabled: isMobile,
+    onTrigger: openSearch,
+  })
 
   useEffect(() => {
     void initialize()
@@ -199,19 +192,24 @@ export function AppShell() {
     mainRef.current?.scrollTo({ top: 0 })
   }, [viewKey])
 
-  // 点空白（行/dock/弹层之外）清除活动任务与高亮（主人裁定 2026-12-31）。
+  // 点空白（行/dock/弹层之外）清除活动任务与高亮（主人裁定 2026-12-31）。触控下点空白
+  // 同时退出多选（Things iPhone：左滑进入多选后点空白退出）；桌面多选保持原行为。
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Element)) return
       if (
         target.closest(
-          "[data-task-row], [data-bottom-dock], [data-editor-root], [data-radix-popper-content-wrapper], [role='dialog'], [role='menu'], [cmdk-root], [data-sonner-toaster]",
+          "[data-task-row], [data-bottom-dock], [data-editor-root], [data-selection-bar], [data-floating-new-button], [data-inbox-drop-target], [data-radix-popper-content-wrapper], [role='dialog'], [role='menu'], [cmdk-root], [data-sonner-toaster]",
         )
       ) {
         return
       }
-      storeApi.getState().setActiveTask(null)
+      const state = storeApi.getState()
+      state.setActiveTask(null)
+      if (event.pointerType === "touch" && (state.selection.length > 0 || state.multiSelect)) {
+        state.clearSelection()
+      }
     }
     document.addEventListener("pointerdown", onPointerDown, true)
     return () => document.removeEventListener("pointerdown", onPointerDown, true)
@@ -396,6 +394,7 @@ export function AppShell() {
   return (
     <TooltipProvider delayDuration={350}>
       <TaskDragRoot>
+        <MobileNewTaskDrag scroller={mainRef}>
         <div className="flex h-dvh w-full overflow-hidden bg-canvas font-sans text-ink antialiased">
           <WindowDragStrip />
           <aside className="hidden shrink-0 border-r border-line bg-sidebar md:flex md:w-[clamp(204px,25.67vw,240px)] md:flex-col">
@@ -403,20 +402,39 @@ export function AppShell() {
         </aside>
 
         <main
-          ref={mainRef}
+          ref={(node) => {
+            mainRef.current = node
+            setMainElement(node)
+          }}
           className={cn(
             "relative min-w-0 flex-1 overflow-y-auto bg-canvas px-4 pb-[calc(88px+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] md:px-16 md:pb-[90px] md:pt-[68px]",
             editingId && "md:bg-[var(--editing-bg)]",
           )}
         >
-          <MobileToolbar />
-          <article className="mx-auto w-full max-w-[800px]">
-            <CurrentView view={view} />
-          </article>
+          {/* Pull-to-search hint (phone-width touch): grows above the list as it is pulled. */}
+          <div
+            ref={pullIndicatorRef}
+            data-pull-indicator
+            aria-hidden="true"
+            style={{ height: 0, opacity: 0 }}
+            className={cn(
+              "pointer-events-none absolute inset-x-0 top-0 flex items-end justify-center pb-2 text-[13px] font-medium text-muted transition-[height,opacity] duration-200 ease-out",
+              pull.armed && "text-accent",
+            )}
+          >
+            <Search className="mr-1.5 size-4" strokeWidth={1.8} />
+            {pull.armed ? "松开搜索" : "下拉搜索"}
+          </div>
+          {/* Springs back on release: the hook only disables the transition while pulling. */}
+          <div ref={pullContentRef} className="transition-transform duration-200 ease-out">
+            <MobileToolbar />
+            <article className="mx-auto w-full max-w-[800px]">
+              <CurrentView view={view} />
+            </article>
+          </div>
         </main>
 
           <BottomDock />
-          <FloatingNewButton />
 
           <ConfirmDialog />
           <MoveDialog />
@@ -428,6 +446,7 @@ export function AppShell() {
           <MobileNavDialog />
           <SelectionBar />
         </div>
+        </MobileNewTaskDrag>
       </TaskDragRoot>
     </TooltipProvider>
   )

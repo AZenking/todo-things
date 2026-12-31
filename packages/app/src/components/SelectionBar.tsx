@@ -36,6 +36,7 @@ export function SelectionBar() {
   return (
     <div
       data-testid="selection-bar"
+      data-selection-bar
       role="toolbar"
       aria-label="批量操作"
       className="fixed inset-x-0 bottom-[calc(56px+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 md:bottom-6"

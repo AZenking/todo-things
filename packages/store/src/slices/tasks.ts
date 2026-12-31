@@ -256,6 +256,7 @@ export function createTaskActions(
         editingId: state.editingId === id ? null : state.editingId,
         selectedId: state.selectedId === id ? null : state.selectedId,
         draft: state.draft?.id === id ? null : state.draft,
+        draftPlacement: state.draft?.id === id ? null : state.draftPlacement,
       }))
       ctx.notify({ type: "success", message: "已永久删除" })
     },
@@ -418,7 +419,7 @@ export function createTaskActions(
       ctx.get().updateTask(taskId, { checklist }, { immediate: true })
     },
 
-    reorderGroup: (key, ids) => {
+    reorderGroup: (key, ids, options) => {
       const state = ctx.get()
       const previous = state.sortOrders[key] ?? []
       const rest = previous.filter((id) => !ids.includes(id))
@@ -429,12 +430,15 @@ export function createTaskActions(
       ctx.set((current) => ({
         sortOrders: nextOrders,
         // One ⌘Z reverts a drag reorder (Things 3: undo restores the pre-drag order).
-        undoStack: changed
-          ? [
-              ...current.undoStack.slice(-19),
-              { label: "已调整顺序", tasks: [], sortOrders: { [key]: previous } },
-            ]
-          : current.undoStack,
+        // Placing a freshly created task keeps the order out of the undo stack: undoing
+        // it would only shove the new row to the list end.
+        undoStack:
+          changed && options?.recordUndo !== false
+            ? [
+                ...current.undoStack.slice(-19),
+                { label: "已调整顺序", tasks: [], sortOrders: { [key]: previous } },
+              ]
+            : current.undoStack,
       }))
       saveSortOrdersOrRevert(nextOrders, state.sortOrders)
     },

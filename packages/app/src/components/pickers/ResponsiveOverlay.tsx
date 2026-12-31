@@ -16,7 +16,8 @@ export function ResponsiveOverlay({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  trigger: ReactElement
+  /** Omitted for gesture-opened sheets (row swipe): mobile-only, nothing to anchor. */
+  trigger?: ReactElement
   children: ReactNode
   align?: "start" | "center" | "end"
   side?: "top" | "bottom" | "left" | "right"
@@ -24,11 +25,12 @@ export function ResponsiveOverlay({
   contentClassName?: string
 }) {
   const isMobile = useIsMobile()
+  if (!isMobile && !trigger) return null
 
   if (isMobile) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogTrigger asChild>{trigger}</DialogTrigger>
+        {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
         <DialogContent
           showCloseButton={false}
           className="bottom-0 left-0 top-auto max-h-[80dvh] w-full max-w-none translate-x-0 translate-y-0 gap-2 rounded-t-[18px] rounded-b-none border-x-0 border-b-0 border-t border-line p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"

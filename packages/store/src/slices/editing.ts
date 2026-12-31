@@ -1,6 +1,6 @@
 import { clone, isTaskVisibleInView, type Task, type View } from "@todo-things/core"
 import type { StoreContext } from "../context"
-import type { AppStoreActions, NewTaskOptions } from "../types"
+import type { AppStoreActions, NewTaskOptions, NewTaskPlacement } from "../types"
 
 export function clearDraftTimer(ctx: StoreContext): void {
   if (ctx.draftTimer.handle !== null) {
@@ -77,6 +77,18 @@ export function createEditingActions(
   AppStoreActions,
   "openEditor" | "closeEditor" | "newTask" | "commitDraft" | "updateTask"
 > {
+  /**
+   * A draft dropped between two rows (mobile "+" drag) keeps its place once it becomes a
+   * task: the group's visible order, which already contains the draft id at that spot,
+   * becomes the saved sort order. Without it the new task would fall to the list end.
+   */
+  const placeCommittedDraft = (taskId: string, placement: NewTaskPlacement | null) => {
+    if (!placement) return
+    const order = ctx.get().visibleOrderMap[placement.groupKey]
+    if (!order?.includes(taskId)) return
+    ctx.get().reorderGroup(placement.groupKey, order, { recordUndo: false })
+  }
+
   const commitDraftInternal = (): boolean => {
     clearDraftTimer(ctx)
     const state = ctx.get()
@@ -87,9 +99,11 @@ export function createEditingActions(
     ctx.set({
       tasks: [...state.tasks, task],
       draft: null,
+      draftPlacement: null,
       editingId: task.id,
       selectedId: task.id,
     })
+    placeCommittedDraft(task.id, state.draftPlacement)
     void ctx.coordinator.saveTaskNow(task.id)
     return true
   }
@@ -108,14 +122,21 @@ export function createEditingActions(
           draft.tagIds.length > 0 ||
           draft.checklist.some((item) => item.text.trim().length > 0)
         if (!hasContent) {
-          ctx.set({ draft: null, editingId: null, editorError: null })
+          ctx.set({ draft: null, draftPlacement: null, editingId: null, editorError: null })
           return true
         }
         ctx.set({ editorError: "请先填写任务标题" })
         return false
       }
       const task: Task = { ...draft, updatedAt: ctx.deps.now() }
-      ctx.set({ tasks: [...state.tasks, task], draft: null, editingId: id, selectedId: id })
+      ctx.set({
+        tasks: [...state.tasks, task],
+        draft: null,
+        draftPlacement: null,
+        editingId: id,
+        selectedId: id,
+      })
+      placeCommittedDraft(id, state.draftPlacement)
       void ctx.coordinator.saveTaskNow(id)
     }
 
@@ -171,37 +192,43 @@ export function createEditingActions(
 
       const view: View = state.view
       let areaId: string | null = options.areaId ?? null
-      switch (view.type) {
-        case "today":
-          plannedDate = today
-          evening = !!options.evening
-          organized = true
-          break
-        case "someday":
-          someday = true
-          organized = true
-          break
-        case "anytime":
-          if (options.projectId !== undefined) projectId = options.projectId
-          organized = true
-          break
-        case "project":
-          projectId = view.projectId
-          headingId = options.headingId ?? null
-          organized = true
-          break
-        case "area":
-          areaId = view.areaId
-          organized = true
-          break
-        case "tag":
-          break
-        case "inbox":
-          break
-        case "upcoming":
-        case "logbook":
-        case "trash":
-          return false
+      if (options.inbox) {
+        // Inbox corner target (Things: drop the "+" on Inbox from any list): unorganized
+        // and container-less whatever the current view is.
+        projectId = headingId = areaId = null
+      } else {
+        switch (view.type) {
+          case "today":
+            plannedDate = today
+            evening = !!options.evening
+            organized = true
+            break
+          case "someday":
+            someday = true
+            organized = true
+            break
+          case "anytime":
+            if (options.projectId !== undefined) projectId = options.projectId
+            organized = true
+            break
+          case "project":
+            projectId = view.projectId
+            headingId = options.headingId ?? null
+            organized = true
+            break
+          case "area":
+            areaId = view.areaId
+            organized = true
+            break
+          case "tag":
+            break
+          case "inbox":
+            break
+          case "upcoming":
+          case "logbook":
+          case "trash":
+            return false
+        }
       }
 
       const maxOrder = state.tasks.reduce((max, task) => Math.max(max, task.order), 0)
@@ -233,7 +260,13 @@ export function createEditingActions(
         previousStatus: null,
         order: maxOrder + 1,
       }
-      ctx.set({ draft, editingId: draft.id, selectedId: draft.id, editorError: null })
+      ctx.set({
+        draft,
+        draftPlacement: options.placement ?? null,
+        editingId: draft.id,
+        selectedId: draft.id,
+        editorError: null,
+      })
       return true
     },
 

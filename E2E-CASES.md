@@ -384,6 +384,102 @@
 
 ---
 
+## 13. 手机手势（MG，Things iPhone 官方手势文档）
+
+> 依据（唯一口径）：Things 官方手势文档 <https://culturedcode.com/things/support/articles/2803582>。本机没有 iPhone 版 Things 可实测，本节每一条都是 **文档依据，未真机实测**。只对齐操作逻辑，不做外观偏好改动；只实现文档列出的四项，桌面（鼠标、键盘）行为不变。
+>
+> 生效范围：视口 < 768px 且触控输入（`useIsMobile` + `pointerType === "touch"`）。实现：`packages/app/src/hooks/useTaskRowSwipe.ts`、`usePullToSearch.ts`、`useNewTaskDrag.ts`；组件 `packages/app/src/components/mobile/`（`FloatingNewButton`、`MobileNewTaskDrag`、`NewTaskDropContext`、`MobileToolbar`、`MobileNavDialog`）；store `newTask({ inbox, placement })` + `draftPlacement` + `swipeSelect`，`packages/core/src/views.ts::placeDraft`。
+>
+> 自动化：`e2e/mobile-gestures.spec.ts`，390×844 视口 + `hasTouch`/`isMobile`，手势用 CDP 真实触控序列（`e2e/touch.ts`：`Input.dispatchTouchEvent`，会经过浏览器的 touch-action、被动监听与 pointercancel，不是合成 pointer 事件）。单测：`packages/store/test/appStore.test.ts`「mobile gestures」6 条、`packages/core/test/views.test.ts`「placeDraft」2 条。
+>
+> **E2E 运行结果（20261231）**：`pnpm test:e2e` → **49 passed / 6 skipped(fixme，既有) / 0 failed**，其中 MG 13 条全过（MG 单独 repeat-each=3：39 passed）；`pnpm typecheck` 10/10、`pnpm test` 15 任务 234 passed、`pnpm build` 10/10。
+
+### MG-01 左滑任务行进入多选并选中该行
+- 前置条件：手机宽度触控，列表中有任务行。
+- 步骤：手指在任务行上横向左滑：先移动 ≥10px 判定方向，内容跟手滑动（1:1 至 64px，之后 1/3 阻尼），右侧露出「✓ 选择」提示；超过 64px 提示变为已就绪，松手提交。未到阈值松手回弹、不选中。
+- 依据：文档「Selections → Select non-consecutive to-dos：To select a to-do, swipe it to the left.」（文档依据，未真机实测）
+- 预期：进入多选（`multiSelect`），该行 `data-selected`，底部出现 SelectionBar「已选 1」；行回弹到原位。
+- 对齐状态：✅（操作逻辑一致；提示条外观为自有设计）
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-01 左滑任务行进入多选并选中该行`
+
+### MG-02 再左滑其他行追加选中；点空白或 Esc 退出
+- 步骤：已进入多选后，再左滑另一行；再左滑已选中的行；点列表空白处；再左滑后按 Esc。
+- 依据：文档「Swipe or tap a few more to select them, too.」「After you've made a selection, you can use the toolbar at the bottom of the screen to act on all the to-dos you've selected.」（文档依据，未真机实测；退出方式为任务书要求）
+- 预期：追加选中（`swipeSelect` 只增不减，左滑已选行保持选中）；点空白（行、dock、SelectionBar、弹层之外）或 Esc 清空多选并隐藏 SelectionBar。点行切换选中沿用既有逻辑。桌面端点空白不清多选（保持原行为）。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-02 再左滑其他行追加选中；点空白或 Esc 退出多选`
+
+### MG-03 纵向滚动优先
+- 步骤：列表可滚动时，纵向滑动（带 ±4px 横向抖动）；从行中心做「竖向为主」的斜向滑动。
+- 预期：列表正常滚动（`main.scrollTop > 0`），不出现 SelectionBar、无行被选中、无滑动提示。实现：行加 `touch-action: pan-y`，浏览器保留纵向滚动；首个超过 10px 的位移若竖向分量 ≥ 横向分量即交给滚动，之后不再判定为滑动。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-03 纵向滚动优先：滚动列表不触发左滑`
+
+### MG-04 长按菜单保留
+- 步骤：手指按住任务行 650ms 不动后松手。
+- 预期：500ms 弹出既有上下文菜单（标记为已完成…），松手后菜单保持；点别处关闭；不进入多选。
+- 说明：长按仍是既有 500ms 触发、移动超过 10px 取消。新增：长按触发后同时「抬起」该行供拖动（见 MG-13）。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-04 长按菜单保留（500ms 触发）`
+
+### MG-05 右滑任务行打开「何时」并写入计划日期
+- 步骤：开放任务行右滑超过 64px 松手 → 底部面板「何时」（即 PlannedDatePicker：今天/今晚/明天/某天/随时 + 日历）→ 点「明天」。
+- 依据：文档「Dates… → Decide when to start a to-do：Swipe right to bring up When.」（文档依据，未真机实测）
+- 预期：面板打开；选定后走既有 `scheduleTask` 逻辑：任务写入计划日期并离开收件箱，出现在「计划」视图。非开放任务（日志簿/废纸篓行）右滑无动作，手势不生效。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-05 右滑任务行打开「何时」，选定后写入计划日期`
+
+### MG-06 右滑未达阈值回弹
+- 步骤：右滑 30px 松手。
+- 预期：露出「何时」提示但未就绪；松手回弹、不打开面板，任务仍在收件箱。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-06 右滑未达阈值松手回弹，不打开面板`
+
+### MG-07 列表在顶部继续下拉打开搜索
+- 步骤：列表滚动到顶部，继续向下拉：内容跟手下移，顶部出现「下拉搜索」提示；拉动 ≥80px 后变为「松开搜索」，松手。
+- 依据：文档「Search for anything (Quick Find)：Pull down in any list to start a Search.」（文档依据，未真机实测）
+- 预期：打开搜索（`openSearch`，搜索框可见）。实现：`main` 上非被动 `touchmove` 在顶部下拉时 `preventDefault`，压掉浏览器原生滚动/回弹；位移按 `120·d/(120+d)` 橡皮筋显示。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-07 列表在顶部继续下拉超过阈值打开搜索`
+
+### MG-08 下拉未到阈值回弹
+- 步骤：在顶部下拉 40px 松手。
+- 预期：提示出现但为「下拉搜索」；松手内容回弹（220ms）、提示消失、不打开搜索。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-08 下拉未到阈值松手回弹，不打开搜索`
+
+### MG-09 拖动「+」到两行之间松手，在该位置新建并展开编辑
+- 步骤：按住悬浮「+」移动 ≥8px 进入拖动：按钮跟手、左下角出现「收件箱」角落目标、手指所在行的上半/下半之间显示蓝色插入线；在两行之间松手。
+- 依据：文档「Adding Content → Add a new to-do anywhere in a list：Drag the Magic Plus Button anywhere you'd like in a list, and your new to-do will be inserted where you drop it.」（文档依据，未真机实测）
+- 预期：编辑器在该位置展开（取代下方那一行的位置）；输入标题回车后任务留在该位置；刷新后顺序不变（store：`draftPlacement` → 草稿按 `placeDraft` 渲染，提交时把该组可见顺序写入 `sortOrders[groupKey]`，不产生撤销记录）。靠近列表上下边缘 64px 自动滚动；在列表外松手不新建。
+- 对齐状态：✅（操作逻辑一致；插入线与角落目标外观为自有设计）
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-09 拖动 + 到两行之间松手，在该位置新建并展开编辑`、`::MG-11 普通点击 + 仍是原来的新建行为`（含列表外松手不新建）；单测 `appStore.test.ts`「a draft dropped between rows keeps that position after it commits」。
+
+### MG-10 拖动「+」到「收件箱」角落目标
+- 步骤：在任意可显示「+」的列表（用「今天」验证）拖动「+」到拖动开始时出现的左下角「收件箱」目标上（目标高亮）松手。
+- 依据：文档「Add a new to-do directly to the Inbox：Drag the Magic Plus Button over to the Inbox target in the bottom-left corner. This will add a to-do to the Inbox no matter which list you're in.」（文档依据，未真机实测）
+- 预期：切换到收件箱并展开新任务编辑；任务为未整理（无归属、无日期），不在原列表。「+」原有隐藏规则不变（计划/日志簿/废纸篓/标签视图、编辑中、软键盘弹出时不显示，因此这些视图没有拖动入口）。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-10 拖动 + 到收件箱角落目标，不论当前在哪个列表都新建进收件箱`；单测「newTask({ inbox }) files an unorganized task from the Today view」「…also works from a view that refuses plain new tasks」。
+
+### MG-11 普通「+」点击仍为原来的新建行为
+- 预期：轻点「+」在当前视图新建（与改动前一致）；拖动后的尾随 click 被吞掉，不会多建一条。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-11 普通点击 + 仍是原来的新建行为`
+
+### MG-12 桌面宽度不触发手势
+- 预期：1280×800 + 触控屏，行左滑/右滑/列表下拉均不进入多选、不开面板、不开搜索；悬浮「+」在桌面宽度下不显示。
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-12 桌面宽度下触控左滑/右滑/下拉均不触发手势`
+
+### MG-13 触屏行拖拽改为「长按后拖动」（配合 MG-04）
+- 依据：文档「Drag & drop → Drag and drop a to-do：tap and hold a to-do until it pops up under your finger. Now, drag and drop it somewhere else.」（文档依据，未真机实测）
+- 背景：改动前触屏行按下即把 4px 位移交给 dnd-kit 起拖，与左/右滑直接冲突（横滑 8px 就会同时起拖）。现在手机宽度触控：按下不起拖；长按 500ms 弹菜单的同一时刻抬行（把原按下事件交给 dnd-kit），之后移动 ≥4px 开始拖拽、菜单关闭、长按期间 `touchmove` 被取消以阻止列表滚动；松手按既有 dnd-kit 落点逻辑排序。
+- 预期：长按 650ms 菜单可见 → 下移 → 菜单消失、行跟随 → 松手后顺序为 乙、甲、丙。
+- 对齐状态：✅（比改动前更贴近文档；桌面鼠标拖拽不变）
+- 自动化：`e2e/mobile-gestures.spec.ts::MG-13 长按后拖动排序：长按弹菜单并抬起行，移动即拖拽`
+
+### 未验证项与已知限制（手机手势）
+- **真机触控未验证**：Playwright 的触控是 Chromium CDP 合成序列，能覆盖 touch-action、被动监听、preventDefault、pointercancel 与原生滚动，但不能复现：iOS Safari 的橡皮筋回弹与边缘滑动返回、系统手势打断、Android 各厂商浏览器的触控阈值差异、触感反馈。需要在 iPhone PWA（主屏幕安装）上逐条走查 MG-01～MG-13。
+- 阈值（10px 判向、64px 提交、80px 下拉、8px 起拖、64px 自动滚动边缘）为自定初值，未经真机调校。
+- 多选进入后仍可拖动「+」；「收件箱」目标层级高于 SelectionBar，不遮挡。
+- 标签筛选激活的列表不作为「+」落点（与拖拽排序在筛选时禁用一致）；空列表（无 TaskList 渲染）没有插入线，拖到空列表松手不新建，需点击「+」。
+- 右滑只对开放任务生效；左滑选择对所有行生效（与 ⌘点选范围一致）。
+- 「随时」视图分组默认只显示前 3 条：落在折叠组末尾的新任务会在草稿态自动展开该组（既有 `editingId` 展开逻辑）。
+- MG-04 长按菜单的关闭、MG-13 拖拽落点排序的落点规则沿用既有实现，本节未改动。
+
+---
+
 ## 差异清单汇总（GAP）
 
 | ID | 差异 | 优先级建议 | 状态 |

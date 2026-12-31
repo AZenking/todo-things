@@ -273,6 +273,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
               groupKey={`heading:${group.heading.id}`}
               dragDisabled={filterTagId !== null}
               showPlanDate
+              // A "+" dropped into a heading group creates the task inside that heading.
+              newTaskOptions={{ headingId: group.heading.id }}
             />
           ) : (
             <NewTaskGhost

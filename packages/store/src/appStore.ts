@@ -154,6 +154,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       view: { type: "today" },
       editingId: null,
       draft: null,
+      draftPlacement: null,
       selectedId: null,
       editorError: null,
       expandedAnytime: {},

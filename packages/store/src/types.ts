@@ -29,6 +29,21 @@ export interface NewTaskOptions {
   evening?: boolean
   /** Pre-fills the draft title (⌘V text fallback). */
   title?: string
+  /**
+   * Files the new task straight into the Inbox whatever the current view is (Things:
+   * drop the Magic Plus button on the Inbox corner target): no container, no date,
+   * unorganized.
+   */
+  inbox?: boolean
+  /** Insert position for a task created by dropping the mobile "+" between two rows. */
+  placement?: NewTaskPlacement
+}
+
+export interface NewTaskPlacement {
+  /** Rendered task group (the TaskList `groupKey`) whose order receives the task. */
+  groupKey: string
+  /** Task the new row sits above; null appends to the end of the group. */
+  beforeId: string | null
 }
 
 export interface AppNotice {
@@ -73,6 +88,8 @@ export interface AppStoreState {
   view: View
   editingId: string | null
   draft: Task | null
+  /** Where the current draft sits in its list (mobile "+" drop); null = list end. */
+  draftPlacement: NewTaskPlacement | null
   selectedId: string | null
   editorError: string | null
   expandedAnytime: Record<string, boolean>
@@ -199,7 +216,8 @@ export interface AppStoreActions {
     patch: Partial<Pick<ChecklistItem, "text" | "done">>,
   ) => void
   removeChecklistItem: (taskId: string, itemId: string) => void
-  reorderGroup: (key: string, ids: string[]) => void
+  /** `recordUndo: false` writes the order without an undo entry (draft drop placement). */
+  reorderGroup: (key: string, ids: string[], options?: { recordUndo?: boolean }) => void
   toggleAnytimeExpanded: (key: string) => void
   undoLast: () => Promise<void>
   updateProject: (id: string, patch: Partial<Pick<Project, "name" | "notes" | "tagIds">>) => void
@@ -260,6 +278,11 @@ export interface AppStoreActions {
    * meta toggles the row; shift selects the range from the anchor.
    */
   rowClickSelect: (id: string, modifiers: { meta: boolean; shift: boolean }) => void
+  /**
+   * Left swipe on a row (Things iPhone): enters multi-select and adds the row. Unlike a
+   * meta click it never toggles a row off — swiping a selected row keeps it selected.
+   */
+  swipeSelect: (id: string) => void
   /** Enters/leaves mobile multi-select mode (leaving clears the selection). */
   setMultiSelect: (on: boolean) => void
   /** Selects every currently visible task. */

@@ -1,9 +1,17 @@
-import { useEffect } from "react"
+import { Fragment, useEffect, useMemo } from "react"
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
+import type { NewTaskOptions } from "@todo-things/store"
 import { TaskEditor } from "@/components/TaskEditor"
 import { TaskRow } from "@/components/TaskRow"
 import { useTaskDragGroupRegistry } from "@/components/TaskDragRoot"
+import {
+  NewTaskDropLine,
+  useNewTaskDrop,
+  useRegisterNewTaskDropGroup,
+} from "@/components/mobile/NewTaskDropContext"
+import { useIsMobile } from "@/hooks/useMediaQuery"
+import { placeDraft } from "@todo-things/core"
 import type { Task, View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
 import { useAppStore } from "@/store"
@@ -14,12 +22,14 @@ function SortableTaskRow({
   dragDisabled,
   planBadgeDate,
   showPlanDate,
+  swipeEnabled,
 }: {
   task: Task
   view: View
   dragDisabled: boolean
   planBadgeDate?: string
   showPlanDate?: boolean
+  swipeEnabled: boolean
 }) {
   const selected = useAppStore((state) => state.selection.includes(task.id))
   // Whole-row drag: listeners bind to the row itself (no handle). Touch uses a move
@@ -50,6 +60,7 @@ function SortableTaskRow({
           planBadgeDate={planBadgeDate}
           showPlanDate={showPlanDate}
           selected={selected}
+          swipeEnabled={swipeEnabled}
           dragHandleProps={
             task.status === "open" ? { attributes, listeners, isDragging } : undefined
           }
@@ -66,6 +77,7 @@ export function TaskList({
   planBadgeDate,
   dragDisabled = false,
   showPlanDate = false,
+  newTaskOptions,
 }: {
   tasks: Task[]
   view: View
@@ -74,20 +86,46 @@ export function TaskList({
   dragDisabled?: boolean
   /** 项目页任务行在标题前显示灰色计划日期胶囊（Things 3 截图, 主人裁定 2026-12-31）。 */
   showPlanDate?: boolean
+  /** Options for a task created by dropping the mobile "+" into this list. */
+  newTaskOptions?: NewTaskOptions
 }) {
   const editingId = useAppStore((state) => state.editingId)
   const draft = useAppStore((state) => state.draft)
+  const draftPlacement = useAppStore((state) => state.draftPlacement)
   const updateVisibleOrder = useAppStore((state) => state.updateVisibleOrder)
   const dragGroups = useTaskDragGroupRegistry()
+  const isMobile = useIsMobile()
+  const drop = useNewTaskDrop()
+  // Only an unfiltered list takes the "+" drop: its registered order is what the new
+  // task is saved into, so it must be the whole group.
+  useRegisterNewTaskDropGroup(groupKey, newTaskOptions, isMobile && !dragDisabled)
+
+  // A draft dropped between two rows (mobile "+") renders at that spot instead of the
+  // list end; the store persists the position through visibleOrderMap when it commits.
+  const draftId = draft?.id
+  const orderedTasks = useMemo(
+    () =>
+      placeDraft(
+        tasks,
+        draftId,
+        draftPlacement?.groupKey === groupKey ? draftPlacement.beforeId : null,
+      ),
+    [tasks, draftId, draftPlacement, groupKey],
+  )
+  const orderedIds = orderedTasks.map((task) => task.id)
 
   // Registry for ⌘A / Shift-range / ↑↓ keyboard selection (PRD R04 §5). Per group,
   // so views with several TaskLists (Today 普通/今晚) union into one visible order.
   useEffect(() => {
-    updateVisibleOrder(groupKey, tasks.map((task) => task.id))
-  }, [groupKey, tasks, updateVisibleOrder])
+    updateVisibleOrder(groupKey, orderedIds)
+  }, [groupKey, orderedIds, updateVisibleOrder])
+
+  // Gap line for a "+" drag hovering this list: before `beforeId`, or after the last row.
+  const dropLineBefore =
+    drop.dragging && drop.target?.groupKey === groupKey ? drop.target.beforeId : undefined
 
   const draggingDisabled = dragDisabled || !!editingId || !!draft
-  const sortableTasks = tasks.filter((task) => {
+  const sortableTasks = orderedTasks.filter((task) => {
     if (editingId && task.id === editingId) return false
     if (draft && task.id === draft.id) return false
     return true
@@ -107,25 +145,27 @@ export function TaskList({
 
   return (
     <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-      <div className="flex flex-col">
-        {tasks.map((task) => {
-          if (editingId && task.id === editingId) {
-            return <TaskEditor key={task.id} task={task} />
-          }
-          if (draft && task.id === draft.id) {
-            return <TaskEditor key={task.id} task={draft} />
-          }
-          return (
-            <SortableTaskRow
-              key={task.id}
-              task={task}
-              view={view}
-              dragDisabled={draggingDisabled}
-              planBadgeDate={planBadgeDate}
-              showPlanDate={showPlanDate}
-            />
-          )
-        })}
+      <div data-task-list-group={groupKey} className="flex flex-col">
+        {orderedTasks.map((task) => (
+          <Fragment key={task.id}>
+            {dropLineBefore === task.id && <NewTaskDropLine />}
+            {editingId && task.id === editingId ? (
+              <TaskEditor task={task} />
+            ) : draft && task.id === draft.id ? (
+              <TaskEditor task={draft} />
+            ) : (
+              <SortableTaskRow
+                task={task}
+                view={view}
+                dragDisabled={draggingDisabled}
+                planBadgeDate={planBadgeDate}
+                showPlanDate={showPlanDate}
+                swipeEnabled={isMobile}
+              />
+            )}
+          </Fragment>
+        ))}
+        {dropLineBefore === null && <NewTaskDropLine />}
       </div>
     </SortableContext>
   )

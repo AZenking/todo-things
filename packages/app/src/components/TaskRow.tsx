@@ -1,8 +1,9 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core"
 import {
   AlarmClock,
   CalendarDays,
+  CircleCheck,
   FileText,
   Flag,
   ListChecks,
@@ -10,7 +11,9 @@ import {
   RotateCcw,
 } from "lucide-react"
 import { Checkbox, TagDot } from "@todo-things/ui"
+import { PlannedDatePicker } from "@/components/pickers/PlannedDatePicker"
 import { TaskContextMenu } from "@/components/TaskMoreMenu"
+import { useTaskRowSwipe } from "@/hooks/useTaskRowSwipe"
 import { dateText, deadlineInfo, reminderDueState } from "@todo-things/core"
 import type { Tag, Task, View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
@@ -37,12 +40,18 @@ export function TaskRow({
   dim = false,
   forcePlanBadge = false,
   showPlanDate = false,
+  swipeEnabled = false,
 }: {
   task: Task
   view: View
   dragHandleProps?: DragHandleProps
   planBadgeDate?: string
   selected?: boolean
+  /**
+   * Mobile gestures (Things iPhone, phone-width touch only): left swipe selects, right
+   * swipe opens When, and the long-press arms the drag instead of the press doing so.
+   */
+  swipeEnabled?: boolean
   /** 项目页计划日期胶囊（主人裁定 2026-12-31）：checkbox 之后、标题之前。 */
   showPlanDate?: boolean
   /** 隐藏稍后项 rows: Things renders parked/future tasks grayed in place. */
@@ -63,6 +72,7 @@ export function TaskRow({
   const restoreTask = useAppStore((state) => state.restoreTask)
   const rowClickSelect = useAppStore((state) => state.rowClickSelect)
   const multiSelect = useAppStore((state) => state.multiSelect)
+  const swipeSelect = useAppStore((state) => state.swipeSelect)
 
   const isOpenTask = task.status === "open"
   const ghosted = task.status === "completed" && completionGhosts[task.id] === true
@@ -97,6 +107,36 @@ export function TaskRow({
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null)
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null)
 
+  // Left swipe → multi-select (append); right swipe → the When sheet for open tasks.
+  const [whenOpen, setWhenOpen] = useState(false)
+  const swipe = useTaskRowSwipe(
+    (direction) => !!swipeEnabled && (direction === "left" || isOpenTask),
+    (direction) => {
+      if (direction === "left") swipeSelect(task.id)
+      else setWhenOpen(true)
+    },
+  )
+  // Mobile touch drag is armed by the long-press (Things: "tap and hold a to-do until
+  // it pops up under your finger"), not by the press, so swipes and scrolls never start
+  // a reorder. `downEvent` feeds dnd-kit the original press when the long-press fires.
+  const downEvent = useRef<React.PointerEvent<HTMLDivElement> | null>(null)
+  const [touchDragArmed, setTouchDragArmed] = useState(false)
+  // Once armed the finger must not scroll the list: cancelling touchmove keeps the
+  // gesture ours (dnd-kit registers the window-level non-passive listener this needs).
+  useEffect(() => {
+    if (!touchDragArmed) return
+    const preventScroll = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault()
+    }
+    document.addEventListener("touchmove", preventScroll, { passive: false })
+    return () => document.removeEventListener("touchmove", preventScroll)
+  }, [touchDragArmed])
+  // The long-press menu yields to the drag it armed.
+  const isDragging = dragHandleProps?.isDragging
+  useEffect(() => {
+    if (isDragging && menuAnchor) setMenuAnchor(null)
+  }, [isDragging, menuAnchor])
+
   const clearLongPress = () => {
     if (longPress.current !== null) {
       window.clearTimeout(longPress.current.timer)
@@ -109,25 +149,47 @@ export function TaskRow({
     setMenuAnchor({ x, y })
   }
 
-  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    listeners?.onPointerDown?.(event)
-    pressOrigin.current = { x: event.clientX, y: event.clientY }
-    pressMoved.current = false
-    isTouchPress.current = event.pointerType === "touch"
-    if (event.pointerType !== "touch") return
-    const { clientX, clientY } = event
+  /** Starts the long-press menu timer; `onFire` runs after it opened (drag arming). */
+  const startLongPress = (x: number, y: number, onFire?: () => void) => {
     longPress.current = {
       timer: window.setTimeout(() => {
         longPress.current = null
         suppressClickRef.current = true
-        openMenuAt(clientX, clientY)
+        openMenuAt(x, y)
+        onFire?.()
       }, LONG_PRESS_MS),
-      x: clientX,
-      y: clientY,
+      x,
+      y,
     }
   }
 
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    pressOrigin.current = { x: event.clientX, y: event.clientY }
+    pressMoved.current = false
+    isTouchPress.current = event.pointerType === "touch"
+    if (swipeEnabled && event.pointerType === "touch") {
+      // Phone-width touch: the press claims nothing. The swipe hook tracks the gesture;
+      // the long-press opens the menu and arms dnd-kit from here.
+      downEvent.current = event
+      swipe.down(event)
+      startLongPress(event.clientX, event.clientY, () => {
+        // The hold now belongs to the menu/drag: no swipe from this touch.
+        swipe.cancel()
+        const press = downEvent.current
+        if (!press) return
+        setTouchDragArmed(true)
+        listeners?.onPointerDown?.(press)
+      })
+      return
+    }
+    listeners?.onPointerDown?.(event)
+    if (event.pointerType !== "touch") return
+    const { clientX, clientY } = event
+    startLongPress(clientX, clientY)
+  }
+
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    swipe.move(event)
     const pending = longPress.current
     if (pending && Math.hypot(event.clientX - pending.x, event.clientY - pending.y) > LONG_PRESS_MOVE_PX) {
       // Moving cancels the menu: drag wins (requirement: 长按弹菜单，移动则拖拽).
@@ -140,13 +202,22 @@ export function TaskRow({
   }
 
   const handlePointerEnd = () => {
+    swipe.end()
     clearLongPress()
+    setTouchDragArmed(false)
+    downEvent.current = null
     // Clear the suppression after the post-pointerup click has been dispatched.
     window.setTimeout(() => {
       suppressClickRef.current = false
       pressOrigin.current = null
       // pressMoved stays until the next press so the trailing click of a drag stays suppressed.
     }, 0)
+  }
+
+  const handlePointerCancel = () => {
+    // The browser/system took the pointer: a swipe in progress must not commit.
+    swipe.cancel()
+    handlePointerEnd()
   }
 
   const handleClickCapture = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -263,12 +334,16 @@ export function TaskRow({
     </>
   )
 
+  const { offset, direction: swipeDirection, armed: swipeArmed, tracking } = swipe.state
+
   return (
     <div
       data-task-row
       data-task-id={task.id}
       data-task-status={task.status}
       data-selected={selected || undefined}
+      data-swipe-direction={swipeDirection ?? undefined}
+      data-swipe-armed={swipeArmed || undefined}
       tabIndex={0}
       {...dragHandleProps?.attributes}
       onClick={(event) => {
@@ -304,11 +379,13 @@ export function TaskRow({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
+      onPointerCancel={handlePointerCancel}
       onContextMenu={handleContextMenu}
       onKeyDown={handleKeyDown}
       className={cn(
-        "group flex min-h-[52px] items-start rounded-md py-2.5 outline-none md:min-h-[28px] md:py-0",
+        // touch-pan-y: the browser keeps vertical pans (scrolling), horizontal moves
+        // stay with the swipe handlers (phone-width touch only, see useTaskRowSwipe).
+        "group relative min-h-[52px] overflow-hidden rounded-md outline-none max-md:touch-pan-y md:min-h-[28px]",
         // 高亮跟随活动任务（activeTaskId，显式持久），不随 DOM 焦点丢失；键盘聚焦
         // 另有 focus-visible 描边。多选选中仍是 bg-selected，两者可叠加。
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
@@ -317,99 +394,137 @@ export function TaskRow({
         selected && "bg-selected",
       )}
     >
-      <span
-        className="flex h-11 w-11 -my-[9px] shrink-0 items-center justify-center md:my-0 md:h-[21px] md:w-[22px]"
-        onClick={(event) => event.stopPropagation()}
-      >
-        {isOpenTask ? (
-          <Checkbox
-            checked={false}
-            aria-label={`完成任务：${task.title.trim() || "未命名任务"}`}
-            onCheckedChange={() => completeTask(task.id)}
-          />
-        ) : ghosted ? (
-          // Fade-out seat: shows the finished state for ~2s before leaving the list.
-          // Clicking again cancels the completion and keeps the row open.
-          <Checkbox
-            checked
-            aria-label={`取消完成：${task.title.trim() || "未命名任务"}`}
-            className="opacity-60"
-            onCheckedChange={() => restoreTask(task.id, { silent: true })}
-          />
-        ) : (
-          <button
-            type="button"
-            aria-label={task.status === "deleted" ? "恢复任务" : "重新打开任务"}
-            title={task.status === "deleted" ? "恢复" : "重新打开"}
-            className="inline-flex size-11 items-center justify-center rounded-md text-muted outline-none hover:bg-hover hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:size-7"
-            onClick={(event) => {
-              event.stopPropagation()
-              restoreTask(task.id)
-            }}
-          >
-            <RotateCcw className="size-[15px]" strokeWidth={1.8} />
-          </button>
-        )}
-      </span>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          {showPlanDate && task.plannedDate && (
-            <span
-              data-plan-pill
-              className="shrink-0 rounded-full bg-hover px-2 text-[12px] font-normal leading-[20px] text-muted"
-            >
-              {dateText(task.plannedDate, today)}
-            </span>
+      {swipeDirection && (
+        // Action revealed in the strip the content slides away from (Things: left = select,
+        // right = When); as wide as the travel, so it never shows through the content.
+        // `aria-hidden`: the committed action announces itself.
+        <div
+          data-swipe-hint
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-y-0 flex items-center overflow-hidden text-[15px] font-semibold text-accent",
+            swipeDirection === "left"
+              ? "right-0 justify-end bg-selected px-3"
+              : "left-0 justify-start bg-hover px-3",
           )}
-          <span
-            className={cn(
-              "break-words text-[17px] font-medium leading-[26px] text-ink [overflow-wrap:anywhere] transition-opacity duration-500 md:text-[15px] md:font-normal md:leading-[22px]",
-              task.status === "canceled" && "text-muted line-through",
-              task.status === "deleted" && "text-muted",
-              ghosted && "text-muted line-through opacity-60",
-              dim && "text-muted",
-            )}
-          >
-            {task.title.trim() || "未命名任务"}
-          </span>
-          {hasNote && (
-            <span
-              title="有备注"
-              aria-label="有备注"
-              className="inline-flex items-center text-control"
-            >
-              <FileText className="size-3 md:size-[12px]" strokeWidth={1.8} />
-            </span>
+          style={{ width: Math.abs(offset), opacity: Math.min(1, Math.abs(offset) / 24) }}
+        >
+          {swipeDirection === "left" ? (
+            <>
+              <CircleCheck className="size-6" strokeWidth={1.8} />
+              {swipeArmed && <span className="ml-2">选择</span>}
+            </>
+          ) : (
+            <>
+              {swipeArmed && <span className="mr-2">何时</span>}
+              <CalendarDays className="size-6" strokeWidth={1.8} />
+            </>
           )}
-          {checklistTotal > 0 && (
-            <span
-              title={`检查项 ${checklistDone}/${checklistTotal}`}
-              aria-label={`检查项 ${checklistDone}/${checklistTotal}`}
-              className="inline-flex items-center gap-0.5 text-[13px] leading-4 text-control"
-            >
-              <ListChecks className="size-3 md:size-[12px]" strokeWidth={1.8} />
-              {checklistDone > 0 && (
-                <span className="tabular-nums">
-                  {checklistDone}/{checklistTotal}
-                </span>
-              )}
-            </span>
-          )}
-          {titleTags}
         </div>
-        {context && (
-          <div className="break-words text-[14px] font-normal leading-5 text-muted md:hidden">
-            {context}
-          </div>
-        )}
-        {(!!task.repeatRule || !!task.reminder || showPlanBadge || !!due) && (
-          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 md:hidden">{meta}</div>
-        )}
-      </div>
+      )}
+      <div
+        data-row-content
+        className="flex items-start py-2.5 md:py-0"
+        style={{
+          transform: offset ? `translate3d(${offset}px, 0, 0)` : undefined,
+          transition: tracking ? undefined : "transform 220ms cubic-bezier(.2,.8,.2,1)",
+        }}
+        onTransitionEnd={swipe.settle}
+      >
+        <span
+          className="flex h-11 w-11 -my-[9px] shrink-0 items-center justify-center md:my-0 md:h-[21px] md:w-[22px]"
+          onClick={(event) => event.stopPropagation()}
+        >
+          {isOpenTask ? (
+            <Checkbox
+              checked={false}
+              aria-label={`完成任务：${task.title.trim() || "未命名任务"}`}
+              onCheckedChange={() => completeTask(task.id)}
+            />
+          ) : ghosted ? (
+            // Fade-out seat: shows the finished state for ~2s before leaving the list.
+            // Clicking again cancels the completion and keeps the row open.
+            <Checkbox
+              checked
+              aria-label={`取消完成：${task.title.trim() || "未命名任务"}`}
+              className="opacity-60"
+              onCheckedChange={() => restoreTask(task.id, { silent: true })}
+            />
+          ) : (
+            <button
+              type="button"
+              aria-label={task.status === "deleted" ? "恢复任务" : "重新打开任务"}
+              title={task.status === "deleted" ? "恢复" : "重新打开"}
+              className="inline-flex size-11 items-center justify-center rounded-md text-muted outline-none hover:bg-hover hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:size-7"
+              onClick={(event) => {
+                event.stopPropagation()
+                restoreTask(task.id)
+              }}
+            >
+              <RotateCcw className="size-[15px]" strokeWidth={1.8} />
+            </button>
+          )}
+        </span>
 
-      <div className="hidden shrink-0 items-center gap-1.5 self-start md:flex md:h-[21px]">
-        {meta}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            {showPlanDate && task.plannedDate && (
+              <span
+                data-plan-pill
+                className="shrink-0 rounded-full bg-hover px-2 text-[12px] font-normal leading-[20px] text-muted"
+              >
+                {dateText(task.plannedDate, today)}
+              </span>
+            )}
+            <span
+              className={cn(
+                "break-words text-[17px] font-medium leading-[26px] text-ink [overflow-wrap:anywhere] transition-opacity duration-500 md:text-[15px] md:font-normal md:leading-[22px]",
+                task.status === "canceled" && "text-muted line-through",
+                task.status === "deleted" && "text-muted",
+                ghosted && "text-muted line-through opacity-60",
+                dim && "text-muted",
+              )}
+            >
+              {task.title.trim() || "未命名任务"}
+            </span>
+            {hasNote && (
+              <span
+                title="有备注"
+                aria-label="有备注"
+                className="inline-flex items-center text-control"
+              >
+                <FileText className="size-3 md:size-[12px]" strokeWidth={1.8} />
+              </span>
+            )}
+            {checklistTotal > 0 && (
+              <span
+                title={`检查项 ${checklistDone}/${checklistTotal}`}
+                aria-label={`检查项 ${checklistDone}/${checklistTotal}`}
+                className="inline-flex items-center gap-0.5 text-[13px] leading-4 text-control"
+              >
+                <ListChecks className="size-3 md:size-[12px]" strokeWidth={1.8} />
+                {checklistDone > 0 && (
+                  <span className="tabular-nums">
+                    {checklistDone}/{checklistTotal}
+                  </span>
+                )}
+              </span>
+            )}
+            {titleTags}
+          </div>
+          {context && (
+            <div className="break-words text-[14px] font-normal leading-5 text-muted md:hidden">
+              {context}
+            </div>
+          )}
+          {(!!task.repeatRule || !!task.reminder || showPlanBadge || !!due) && (
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 md:hidden">{meta}</div>
+          )}
+        </div>
+
+        <div className="hidden shrink-0 items-center gap-1.5 self-start md:flex md:h-[21px]">
+          {meta}
+        </div>
       </div>
 
       <TaskContextMenu
@@ -419,6 +534,10 @@ export function TaskRow({
           if (!open) setMenuAnchor(null)
         }}
       />
+      {isOpenTask && swipeEnabled && (
+        // Opened by the right swipe; no trigger to anchor on a phone-width screen.
+        <PlannedDatePicker task={task} open={whenOpen} onOpenChange={setWhenOpen} mobileTitle="何时" />
+      )}
     </div>
   )
 }

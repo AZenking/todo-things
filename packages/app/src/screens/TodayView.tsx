@@ -7,6 +7,7 @@ import { TagFilterRow } from "@/components/TagFilterRow"
 import { TaskList } from "@/components/TaskList"
 import { ViewHeader } from "@/components/ViewHeader"
 import { NavIcon } from "@todo-things/ui"
+import type { NewTaskOptions } from "@todo-things/store"
 import type { View } from "@todo-things/core"
 import {
   filterTasksByEffectiveTag,
@@ -18,6 +19,9 @@ import {
 } from "@todo-things/core"
 import { useAppStore } from "@/store"
 import { CalendarEventSection } from "@/components/CalendarEventSection"
+
+/** A "+" dropped into 今晚 creates an evening task, like the 添加到今晚 ghost below it. */
+const EVENING_NEW_TASK: NewTaskOptions = { evening: true }
 
 export function TodayView() {
   const tasks = useAppStore((state) => state.tasks)
@@ -98,7 +102,13 @@ export function TodayView() {
                 <Moon className="size-[18px] text-evening md:size-4" strokeWidth={1.8} />
                 <span>今晚</span>
               </h2>
-              <TaskList tasks={eveningWithDraft} view={view} groupKey="today-evening" dragDisabled={filtered} />
+              <TaskList
+              tasks={eveningWithDraft}
+              view={view}
+              groupKey="today-evening"
+              dragDisabled={filtered}
+              newTaskOptions={EVENING_NEW_TASK}
+            />
               {!editingId && (
                 <NewTaskGhost label="添加到今晚" onClick={() => newTask({ evening: true })} />
               )}

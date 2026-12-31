@@ -256,6 +256,28 @@ export function blockReorder(ids: string[], groupIds: string[], overId: string):
   return next.length === ids.length ? next : null
 }
 
+/**
+ * Position of a draft created by dropping the mobile "+" between two rows (Things: drag
+ * the Magic Plus button where the new to-do should go). The draft — appended last by the
+ * views — moves right above `beforeId`; `null` keeps it at the end. A missing anchor
+ * (the row below vanished) also falls back to the end. The input is never mutated.
+ */
+export function placeDraft<T extends { id: string }>(
+  items: T[],
+  draftId: string | null | undefined,
+  beforeId: string | null,
+): T[] {
+  if (!draftId) return items
+  const draftIndex = items.findIndex((item) => item.id === draftId)
+  if (draftIndex < 0) return items
+  const rest = items.filter((_, index) => index !== draftIndex)
+  const at = beforeId === null ? -1 : rest.findIndex((item) => item.id === beforeId)
+  if (at < 0) {
+    return draftIndex === items.length - 1 ? items : [...rest, items[draftIndex]!]
+  }
+  return [...rest.slice(0, at), items[draftIndex]!, ...rest.slice(at)]
+}
+
 export function taskContext(task: Task, view: View, projects: Project[]): string | null {
   // Things logbook rows show the owning project, not a status label (实测 #9).
   if (view.type === "logbook" && (task.status === "completed" || task.status === "canceled")) {

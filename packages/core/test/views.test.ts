@@ -16,6 +16,7 @@ import {
   isTodayTask,
   filterTasksByEffectiveTag,
   isUpcomingTask,
+  placeDraft,
   projectPath,
   viewFilterTagIds,
   projectProgress,
@@ -274,6 +275,26 @@ describe("sorting", () => {
     const sortOrders: SortOrders = { today: ["c", "a"] }
     expect(sortTasks(tasks, "today", sortOrders).map((t) => t.id)).toEqual(["c", "a", "d", "b"])
     expect(sortTasks(tasks, "today-evening", sortOrders).map((t) => t.id)).toEqual(["a", "d", "b", "c"])
+  })
+})
+
+describe("placeDraft (mobile + dropped between rows)", () => {
+  const ids = (list: { id: string }[]) => list.map((item) => item.id)
+
+  it("moves a draft appended last above the row it was dropped on", () => {
+    const items = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "new" }]
+    expect(ids(placeDraft(items, "new", "b"))).toEqual(["a", "new", "b", "c"])
+    expect(ids(placeDraft(items, "new", "a"))).toEqual(["new", "a", "b", "c"])
+    // Already last (dropped below the final row): same array, nothing to move.
+    expect(placeDraft(items, "new", null)).toBe(items)
+  })
+
+  it("falls back to the list end when the anchor row is gone or absent", () => {
+    const items = [{ id: "new" }, { id: "a" }]
+    expect(ids(placeDraft(items, "new", "gone"))).toEqual(["a", "new"])
+    // No draft in this list (another group owns it): untouched.
+    expect(placeDraft(items, "other", "a")).toBe(items)
+    expect(placeDraft(items, undefined, "a")).toBe(items)
   })
 })
 

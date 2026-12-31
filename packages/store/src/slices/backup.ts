@@ -28,6 +28,7 @@ export function applySnapshot(ctx: StoreContext, snapshot: StorageSnapshot): voi
     view: { type: "today" },
     editingId: null,
     draft: null,
+    draftPlacement: null,
     selectedId: null,
     activeTaskId: null,
     editorError: null,

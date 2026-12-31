@@ -13,13 +13,17 @@ export function PlannedDatePicker({
   onOpenChange,
   trigger,
   applyIds,
+  mobileTitle = "安排日期",
 }: {
   task: Task
   open: boolean
   onOpenChange: (open: boolean) => void
-  trigger: ReactElement
+  /** Omitted when a gesture opens the sheet (row swipe); the sheet then has no anchor. */
+  trigger?: ReactElement
   /** Multi-select (dock): apply the choice to every selected id via batchSchedule. */
   applyIds?: string[]
+  /** Sheet title on phones; the right swipe calls it 何时 like Things. */
+  mobileTitle?: string
 }) {
   const today = useAppStore((state) => state.today)
   const scheduleTask = useAppStore((state) => state.scheduleTask)
@@ -37,7 +41,7 @@ export function PlannedDatePicker({
       open={open}
       onOpenChange={onOpenChange}
       trigger={trigger}
-      mobileTitle="安排日期"
+      mobileTitle={mobileTitle}
     >
       <div className="grid grid-cols-1 gap-0.5 md:grid-cols-3">
         <p className="col-span-full hidden px-2 pb-1 pt-0.5 text-[12px] font-medium text-muted md:block">安排日期</p>

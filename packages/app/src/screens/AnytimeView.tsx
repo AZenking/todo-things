@@ -208,6 +208,14 @@ export function AnytimeView() {
                       view={view}
                       groupKey={`anytime:${group.key}`}
                       dragDisabled={filtered}
+                      // A "+" dropped into a group joins that project/area (see the ghost above).
+                      newTaskOptions={
+                        group.projectId
+                          ? { projectId: group.projectId }
+                          : group.areaId
+                            ? { areaId: group.areaId }
+                            : undefined
+                      }
                     />
                     {group.tasks.length > 3 && (
                       <button

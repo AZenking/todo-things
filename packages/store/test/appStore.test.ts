@@ -1614,3 +1614,98 @@ describe("drag reorder undo and sidebar drop actions", () => {
     expect(h.store.getState().undoStack).toHaveLength(stackLength)
   })
 })
+
+describe("mobile gestures: + drop placement, Inbox target, swipe select", () => {
+  const inboxRows = () => [
+    makeTask({ id: "a", title: "A", order: 0 }),
+    makeTask({ id: "b", title: "B", order: 1 }),
+    makeTask({ id: "c", title: "C", order: 2 }),
+  ]
+
+  it("a draft dropped between rows keeps that position after it commits", async () => {
+    h = createHarness({ tasks: inboxRows() })
+    await h.store.getState().initialize()
+    h.store.getState().navigate({ type: "inbox" })
+    h.store.getState().updateVisibleOrder("inbox", ["a", "b", "c"])
+
+    expect(h.store.getState().newTask({ placement: { groupKey: "inbox", beforeId: "b" } })).toBe(true)
+    expect(h.store.getState().draftPlacement).toEqual({ groupKey: "inbox", beforeId: "b" })
+    // TaskList re-registers the group with the draft at its dropped spot.
+    const draftId = h.store.getState().draft!.id
+    h.store.getState().updateVisibleOrder("inbox", ["a", draftId, "b", "c"])
+    h.store.getState().updateTask(draftId, { title: "Dropped" })
+    expect(h.store.getState().commitDraft()).toBe(true)
+
+    const state = h.store.getState()
+    expect(state.draftPlacement).toBeNull()
+    expect(state.sortOrders.inbox).toEqual(["a", draftId, "b", "c"])
+    // Creating a task is not a reorder: nothing to undo.
+    expect(state.undoStack).toHaveLength(0)
+    await settle()
+    expect(h.storage.sortOrders.inbox).toEqual(["a", draftId, "b", "c"])
+  })
+
+  it("a plain new task (no placement) leaves the saved order alone", async () => {
+    h = createHarness({ tasks: inboxRows() })
+    await h.store.getState().initialize()
+    h.store.getState().navigate({ type: "inbox" })
+    h.store.getState().newTask()
+    const draftId = h.store.getState().draft!.id
+    h.store.getState().updateTask(draftId, { title: "Plain" })
+    h.store.getState().commitDraft()
+    expect(h.store.getState().sortOrders.inbox).toBeUndefined()
+  })
+
+  it("discarding an empty placed draft clears the placement", async () => {
+    h = createHarness({ tasks: inboxRows() })
+    await h.store.getState().initialize()
+    h.store.getState().navigate({ type: "inbox" })
+    h.store.getState().newTask({ placement: { groupKey: "inbox", beforeId: "a" } })
+    expect(h.store.getState().closeEditor()).toBe(true)
+    expect(h.store.getState().draft).toBeNull()
+    expect(h.store.getState().draftPlacement).toBeNull()
+  })
+
+  it("newTask({ inbox }) files an unorganized task from the Today view", async () => {
+    h = createHarness({ tasks: inboxRows() })
+    await h.store.getState().initialize()
+    expect(h.store.getState().view.type).toBe("today")
+    expect(h.store.getState().newTask({ inbox: true })).toBe(true)
+    const draft = h.store.getState().draft!
+    expect(draft.plannedDate).toBeNull()
+    expect(draft.organized).toBe(false)
+    expect(draft.projectId).toBeNull()
+    h.store.getState().updateTask(draft.id, { title: "To inbox" })
+    h.store.getState().commitDraft()
+    const task = h.store.getState().tasks.find((item) => item.id === draft.id)!
+    expect(isInboxTask(task)).toBe(true)
+  })
+
+  it("newTask({ inbox }) also works from a view that refuses plain new tasks", async () => {
+    h = createHarness({ tasks: inboxRows() })
+    await h.store.getState().initialize()
+    h.store.getState().navigate({ type: "logbook" })
+    expect(h.store.getState().newTask()).toBe(false)
+    expect(h.store.getState().newTask({ inbox: true })).toBe(true)
+  })
+
+  it("swipeSelect enters multi-select, appends, and never toggles a row off", async () => {
+    h = createHarness({ tasks: inboxRows() })
+    await h.store.getState().initialize()
+    h.store.getState().updateVisibleOrder("inbox", ["a", "b", "c"])
+    h.store.getState().swipeSelect("b")
+    expect(h.store.getState().selection).toEqual(["b"])
+    expect(h.store.getState().multiSelect).toBe(true)
+    h.store.getState().swipeSelect("a")
+    expect(h.store.getState().selection).toEqual(["b", "a"])
+    h.store.getState().swipeSelect("a")
+    expect(h.store.getState().selection).toEqual(["b", "a"])
+    // Outside multi-select a stale single selection is replaced, not extended.
+    h.store.getState().clearSelection()
+    h.store.getState().rowClickSelect("c", { meta: false, shift: false })
+    expect(h.store.getState().multiSelect).toBe(false)
+    h.store.getState().swipeSelect("a")
+    expect(h.store.getState().selection).toEqual(["a"])
+    expect(h.store.getState().multiSelect).toBe(true)
+  })
+})
