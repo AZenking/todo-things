@@ -39,6 +39,7 @@ export function createSelectionActions(
   | "setMultiSelect"
   | "selectAllVisible"
   | "clearSelection"
+  | "setActiveTask"
   | "batchComplete"
   | "batchCancel"
   | "batchDelete"
@@ -263,6 +264,11 @@ export function createSelectionActions(
       const state = ctx.get()
       if (state.selection.length === 0 && !state.multiSelect) return
       ctx.set({ selection: [], selectionAnchorId: null, multiSelect: false })
+    },
+
+    setActiveTask: (id) => {
+      if (ctx.get().activeTaskId === id) return
+      ctx.set({ activeTaskId: id })
     },
 
     batchComplete: () => {

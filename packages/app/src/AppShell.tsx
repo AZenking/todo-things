@@ -199,6 +199,24 @@ export function AppShell() {
     mainRef.current?.scrollTo({ top: 0 })
   }, [viewKey])
 
+  // 点空白（行/dock/弹层之外）清除活动任务与高亮（主人裁定 2026-12-31）。
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (
+        target.closest(
+          "[data-task-row], [data-bottom-dock], [data-editor-root], [data-radix-popper-content-wrapper], [role='dialog'], [role='menu'], [cmdk-root], [data-sonner-toaster]",
+        )
+      ) {
+        return
+      }
+      storeApi.getState().setActiveTask(null)
+    }
+    document.addEventListener("pointerdown", onPointerDown, true)
+    return () => document.removeEventListener("pointerdown", onPointerDown, true)
+  }, [storeApi])
+
   useEffect(() => {
     if (!editingId) return
     const onPointerDown = (event: PointerEvent) => {
@@ -244,6 +262,8 @@ export function AppShell() {
 
       if (event.key === "Escape") {
         if (layerOpen) return
+        // 应用层 Esc：清活动任务高亮（主人裁定 2026-12-31），再按既有优先级收编辑/清多选。
+        state.setActiveTask(null)
         if (state.editingId) {
           event.preventDefault()
           state.closeEditor()
@@ -357,6 +377,7 @@ export function AppShell() {
           Math.min(rows.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)),
         )
         rows[nextIndex]?.focus()
+        state.setActiveTask(rows[nextIndex]?.getAttribute("data-task-id") ?? null)
       }
     }
     // Capture phase so layer-level Escape handling (Radix uses capture) closes one layer at a time.

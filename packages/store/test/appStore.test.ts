@@ -975,6 +975,19 @@ describe("repetition and reminders", () => {
     expect(h.store.getState().tasks.filter((task) => task.spawnedFromId === "del1")).toHaveLength(0)
   })
 
+  it("activeTaskId persists across dock interactions and clears on navigate", async () => {
+    h = createHarness({ tasks: [makeTask({ id: "a1", title: "活动行", plannedDate: TODAY, organized: true })] })
+    await h.store.getState().initialize()
+    h.store.getState().setActiveTask("a1")
+    expect(h.store.getState().activeTaskId).toBe("a1")
+    // 同值幂等
+    h.store.getState().setActiveTask("a1")
+    expect(h.store.getState().activeTaskId).toBe("a1")
+    // 切换视图清除（活动任务只属于当前视图）
+    h.store.getState().navigate({ type: "anytime" })
+    expect(h.store.getState().activeTaskId).toBeNull()
+  })
+
   it("a deadline never moves an inbox task out of the inbox (主人裁定 2026-12-31)", async () => {
     h = createHarness({ tasks: [makeTask({ id: "d1", title: "收件箱加截止" })] })
     await h.store.getState().initialize()

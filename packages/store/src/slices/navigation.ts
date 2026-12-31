@@ -37,6 +37,8 @@ export function createNavigationActions(
         editorError: null,
         mobileNavOpen: false,
         // Selection is scoped to a view: navigating clears it (PRD R04).
+        // 活动任务同样只属于当前视图（主人裁定 2026-12-31）。
+        activeTaskId: null,
         selection: [],
         selectionAnchorId: null,
         multiSelect: false,

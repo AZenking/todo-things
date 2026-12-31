@@ -101,6 +101,11 @@ export interface AppStoreState {
   selection: string[]
   /** First clicked row of the current selection; Shift extends from here. */
   selectionAnchorId: string | null
+  /**
+   * 活动任务（主人裁定 2026-12-31）：单击行设置，驱动行高亮与底部 dock 的日历/移动
+   * 目标。显式持久，不随 DOM 焦点丢失；点空白/Esc/切视图清除，点其他行转移。
+   */
+  activeTaskId: string | null
   /** Mobile multi-select mode: row taps toggle selection instead of opening. */
   multiSelect: boolean
   /** Ordered visible task ids of the current view (registry for ⌘A and ↑/↓). */
@@ -249,6 +254,7 @@ export interface AppStoreActions {
   /** Selects every currently visible task. */
   selectAllVisible: () => void
   clearSelection: () => void
+  setActiveTask: (id: string | null) => void
   batchComplete: () => boolean
   batchCancel: () => boolean
   batchDelete: () => boolean

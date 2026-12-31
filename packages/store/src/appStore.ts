@@ -166,6 +166,7 @@ export function createAppStore(deps: StoreDeps): AppStoreApi {
       completionGhosts: {},
       selection: [],
       selectionAnchorId: null,
+      activeTaskId: null,
       multiSelect: false,
       visibleOrder: [],
       visibleOrderMap: {},

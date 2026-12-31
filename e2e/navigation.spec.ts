@@ -73,7 +73,7 @@ test.describe("TASK 新建与编辑", () => {
 		expect(after).toBe(before)
 	})
 
-	test("DOCK-01 底部工具栏日历/移动按钮随焦点启用禁用", async ({ page }) => {
+	test("DOCK-01 底部工具栏日历/移动按钮随活动任务启用禁用", async ({ page }) => {
 		await gotoApp(page)
 		const dock = page.locator('[data-testid="bottom-dock"]')
 		const calendar = dock.locator('[aria-label="安排日期"]')
@@ -81,16 +81,40 @@ test.describe("TASK 新建与编辑", () => {
 		// 未选中：禁用（dockButtonClass 的 disabled:pointer-events-none 无 hover 高亮）
 		await expect(calendar).toBeDisabled()
 		await expect(move).toBeDisabled()
-		// 单击行（只聚焦）→ 启用
-		const row = page.locator("[data-task-row]").first()
+		// 单击行 → 活动任务 → 启用 + 行高亮
+		const row = page.locator("[data-task-row]").filter({ hasText: "整理本周用户访谈记录" })
+		const other = page.locator("[data-task-row]").filter({ hasText: "取回洗好的外套" })
 		await row.click()
 		await expect(calendar).toBeEnabled()
 		await expect(move).toBeEnabled()
-		// 点击空白（标题区）→ 焦点离开行 → 回到禁用
+		const activeBg = await row.evaluate((el) => getComputedStyle(el).backgroundColor)
+		const idleBg = await other.evaluate((el) => getComputedStyle(el).backgroundColor)
+		expect(activeBg).not.toBe(idleBg)
+		// 点 dock 日历 → 选择「今天」→ 弹层关闭后按钮仍可用、行仍高亮、计划生效
+		await calendar.click()
+		await page.locator('[data-picker-option="今天"]').click()
+		await expect(calendar).toBeEnabled()
+		await expect(move).toBeEnabled()
+		expect(await row.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(activeBg)
+		// 移动弹层（role=dialog）打开再取消：目标不丢
+		await move.click()
+		const dialog = page.locator('[role="dialog"]')
+		await expect(dialog).toBeVisible()
+		await page.keyboard.press("Escape")
+		await expect(dialog).toHaveCount(0)
+		await expect(calendar).toBeEnabled()
+		expect(await row.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(activeBg)
+		// 点击空白（标题区）→ 清活动任务 → 禁用且无高亮
 		await page.getByRole("heading", { level: 1 }).click()
 		await expect(calendar).toBeDisabled()
 		await expect(move).toBeDisabled()
-		// Esc 关闭编辑器后回到禁用（编辑态 dock 是另一组按钮）
+		// Esc → 清活动任务 → 禁用
+		await row.click()
+		await expect(calendar).toBeEnabled()
+		await page.keyboard.press("Escape")
+		await expect(calendar).toBeDisabled()
+		await expect(move).toBeDisabled()
+		// Esc 关编辑器同样回到禁用（编辑态 dock 是另一组按钮）
 		await row.dblclick()
 		await expect(dock.locator('[aria-label="移到废纸篓"]')).toBeVisible()
 		await page.keyboard.press("Escape")

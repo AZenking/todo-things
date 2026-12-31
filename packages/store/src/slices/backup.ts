@@ -29,6 +29,7 @@ export function applySnapshot(ctx: StoreContext, snapshot: StorageSnapshot): voi
     editingId: null,
     draft: null,
     selectedId: null,
+    activeTaskId: null,
     editorError: null,
     expandedAnytime: {},
     undoStack: [],

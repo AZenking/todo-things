@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import {
   ArrowRight,
   CalendarDays,
@@ -65,47 +65,18 @@ export function BottomDock() {
   const cancelTask = useAppStore((state) => state.cancelTask)
   const deleteTask = useAppStore((state) => state.deleteTask)
   const closeEditor = useAppStore((state) => state.closeEditor)
+  const activeTaskId = useAppStore((state) => state.activeTaskId)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
-  // Dock targets (主人要求 2026-12-31): the focused row, the multi-selection, or the
-  // task being edited. No target → calendar/move disabled with no hover highlight.
-  const [focusedRowId, setFocusedRowId] = useState<string | null>(null)
-
-  useEffect(() => {
-    const rowId = (element: Element | null) =>
-      element?.closest?.("[data-task-row]")?.getAttribute("data-task-id") ?? null
-    const onFocusIn = (event: FocusEvent) => {
-      const id = rowId(event.target as Element | null)
-      // Focus landing on dock buttons/inputs must not clear the row target.
-      if (id) setFocusedRowId(id)
-    }
-    const onFocusOut = (event: FocusEvent) => {
-      const next = event.relatedTarget as Element | null
-      // Keep the target while focus moves into the dock itself (pressing its buttons).
-      if (next?.closest?.("[data-task-row], [data-bottom-dock]")) return
-      setFocusedRowId(null)
-    }
-    document.addEventListener("focusin", onFocusIn)
-    document.addEventListener("focusout", onFocusOut)
-    return () => {
-      document.removeEventListener("focusin", onFocusIn)
-      document.removeEventListener("focusout", onFocusOut)
-    }
-  }, [])
-
-  // Switching views unmounts the rows; drop the stale focus target.
-  const viewKey = JSON.stringify(view)
-  useEffect(() => {
-    setFocusedRowId(null)
-  }, [viewKey])
 
   const editing = !!editingId
+  // Dock targets (主人裁定 2026-12-31/2026-12-31b): multi-selection first, else the
+  // persistent 活动任务. DOM focus loss never drops the target; no target → the
+  // calendar/move buttons are disabled with no hover highlight.
   const targetIds =
     selection.length > 0
       ? selection
-      : focusedRowId
-        ? tasks.some((task) => task.id === focusedRowId && task.status === "open")
-          ? [focusedRowId]
-          : []
+      : activeTaskId && tasks.some((task) => task.id === activeTaskId && task.status === "open")
+        ? [activeTaskId]
         : []
   const targetTask =
     targetIds.length > 0 ? (tasks.find((task) => task.id === targetIds[0]) ?? null) : null

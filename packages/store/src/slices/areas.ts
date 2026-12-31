@@ -34,6 +34,7 @@ export function createAreaActions(
         areas: [...state.areas, area],
         view: { type: "area", areaId: area.id },
         selectedId: null,
+        activeTaskId: null,
         editingId: null,
         editorError: null,
         mobileNavOpen: false,

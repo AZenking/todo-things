@@ -31,6 +31,7 @@ export function createProjectActions(
         projects: [...state.projects, project],
         view: { type: "project", projectId: project.id },
         selectedId: null,
+        activeTaskId: null,
         editingId: null,
         editorError: null,
         focusProjectTitleId: project.id,

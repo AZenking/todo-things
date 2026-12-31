@@ -54,6 +54,8 @@ export function TaskRow({
   const openEditor = useAppStore((state) => state.openEditor)
   const closeEditor = useAppStore((state) => state.closeEditor)
   const editingId = useAppStore((state) => state.editingId)
+  const active = useAppStore((state) => state.activeTaskId === task.id)
+  const setActiveTask = useAppStore((state) => state.setActiveTask)
   const completeTask = useAppStore((state) => state.completeTask)
   const restoreTask = useAppStore((state) => state.restoreTask)
   const rowClickSelect = useAppStore((state) => state.rowClickSelect)
@@ -151,9 +153,10 @@ export function TaskRow({
     suppressClickRef.current = false
   }
 
-  /** A plain click: focus lands on the row only — never selects, never expands. */
+  /** A plain click: 活动任务转移 + 焦点落行 — never selects, never expands. */
   const focusRow = (event: React.MouseEvent<HTMLDivElement>) => {
     event.currentTarget.focus()
+    setActiveTask(task.id)
     // Clicking any row while an editor is open closes it (requirement #3).
     closeEditor()
   }
@@ -303,10 +306,11 @@ export function TaskRow({
       onKeyDown={handleKeyDown}
       className={cn(
         "group flex min-h-[52px] items-start rounded-md py-2.5 outline-none md:min-h-[28px] md:py-0",
-        // 单击/键盘 ↑↓ 落焦点即有背景高亮（主人裁定 2026-12-31）；keyboard focus
+        // 高亮跟随活动任务（activeTaskId，显式持久），不随 DOM 焦点丢失；键盘聚焦
         // 另有 focus-visible 描边。多选选中仍是 bg-selected，两者可叠加。
-        "focus:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         isOpenTask && "cursor-default hover:bg-hover",
+        !selected && active && "bg-hover",
         selected && "bg-selected",
       )}
     >
