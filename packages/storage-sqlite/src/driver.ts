@@ -53,7 +53,8 @@ export const SCHEMA_STATEMENTS = [
     area_id TEXT,
     tag_ids TEXT NOT NULL,
     sort_order REAL NOT NULL,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    completed_at INTEGER
   )`,
   `CREATE TABLE IF NOT EXISTS headings (
     id TEXT PRIMARY KEY,
@@ -97,4 +98,5 @@ export const MIGRATION_COLUMNS: { table: string; column: string; definition: str
   { table: "tasks", column: "spawned_from_id", definition: "TEXT" },
   { table: "tasks", column: "reminder_at", definition: "INTEGER" },
   { table: "tasks", column: "reminder_tz", definition: "TEXT" },
+  { table: "projects", column: "completed_at", definition: "INTEGER" },
 ]

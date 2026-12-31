@@ -59,6 +59,7 @@ type ProjectRow = {
   tag_ids: string
   sort_order: number
   created_at: number
+  completed_at: number | null
 }
 type HeadingRow = { id: string; project_id: string; name: string; sort_order: number }
 type TagRow = { id: string; name: string; color: string | null; sort_order: number | null }
@@ -208,7 +209,7 @@ export class SqliteStorage implements TodoStorage {
     const [taskRows, projectRows, headingRows, tagRows, areaRows, metaRows] = await Promise.all([
       this.driver.all<TaskRow>(`SELECT ${TASK_COLUMNS.join(", ")} FROM tasks`),
       this.driver.all<ProjectRow>(
-        "SELECT id, name, notes, area_id, tag_ids, sort_order, created_at FROM projects",
+        "SELECT id, name, notes, area_id, tag_ids, sort_order, created_at, completed_at FROM projects",
       ),
       this.driver.all<HeadingRow>("SELECT id, project_id, name, sort_order FROM headings"),
       this.driver.all<TagRow>("SELECT id, name, color, sort_order FROM tags"),
@@ -226,6 +227,7 @@ export class SqliteStorage implements TodoStorage {
       tagIds: parseJson<string[]>(row.tag_ids, [], `项目标签 ${row.id}`),
       order: row.sort_order,
       createdAt: row.created_at,
+      completedAt: row.completed_at ?? null,
     }))
     const headings: Heading[] = headingRows.map((row) => ({
       id: row.id,
@@ -325,10 +327,11 @@ export class SqliteStorage implements TodoStorage {
       putProject: async (project) => {
         if (typeof project?.id !== "string") throw new Error("putProject 需要 string id")
         await driver.run(
-          `INSERT INTO projects (id, name, notes, area_id, tag_ids, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO projects (id, name, notes, area_id, tag_ids, sort_order, created_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET name = excluded.name, notes = excluded.notes,
              area_id = excluded.area_id, tag_ids = excluded.tag_ids,
-             sort_order = excluded.sort_order, created_at = excluded.created_at`,
+             sort_order = excluded.sort_order, created_at = excluded.created_at,
+             completed_at = excluded.completed_at`,
           [
             project.id,
             project.name,
@@ -337,6 +340,7 @@ export class SqliteStorage implements TodoStorage {
             JSON.stringify(project.tagIds),
             project.order,
             project.createdAt,
+            project.completedAt ?? null,
           ],
         )
       },

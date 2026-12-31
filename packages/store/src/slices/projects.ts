@@ -15,6 +15,9 @@ export function createProjectActions(
   | "deleteProject"
   | "updateHeading"
   | "deleteHeading"
+  | "completeProject"
+  | "reopenProject"
+  | "duplicateProject"
 > {
   return {
     createProject: async (options: { areaId?: string | null } = {}) => {
@@ -140,6 +143,131 @@ export function createProjectActions(
             void ctx.get().undoLast()
           },
         },
+      })
+    },
+
+    // 完成项目（主人裁定 2026-12-31，GAP-08）：completedAt 落库，侧栏隐藏，可撤销/重开。
+    completeProject: async (id) => {
+      const state = ctx.get()
+      const project = state.projects.find((item) => item.id === id)
+      if (!project || project.completedAt) return
+      const updated: Project = { ...project, completedAt: Date.now() }
+      try {
+        await ctx.deps.storage.transaction((tx) => tx.putProject(clone(updated)))
+      } catch {
+        ctx.notify({ type: "error", message: "完成项目保存失败，请重试" })
+        return
+      }
+      ctx.coordinator.markProjectPersisted(updated)
+      const entry: UndoEntry = { label: "已完成项目", tasks: [], projects: [project] }
+      ctx.set((current) => ({
+        projects: current.projects.map((item) => (item.id === id ? updated : item)),
+        undoStack: [...current.undoStack.slice(-19), entry],
+        ...(current.view.type === "project" && current.view.projectId === id
+          ? { view: { type: "today" as const } }
+          : {}),
+      }))
+      ctx.notify({
+        type: "info",
+        message: "已完成项目",
+        description: "可撤销恢复",
+        duration: 5500,
+        action: { label: "撤销", run: () => void ctx.get().undoLast() },
+      })
+    },
+
+    reopenProject: async (id) => {
+      const state = ctx.get()
+      const project = state.projects.find((item) => item.id === id)
+      if (!project || !project.completedAt) return
+      const updated: Project = { ...project, completedAt: null }
+      try {
+        await ctx.deps.storage.transaction((tx) => tx.putProject(clone(updated)))
+      } catch {
+        ctx.notify({ type: "error", message: "重新打开项目失败，请重试" })
+        return
+      }
+      ctx.coordinator.markProjectPersisted(updated)
+      ctx.set((current) => ({
+        projects: current.projects.map((item) => (item.id === id ? updated : item)),
+      }))
+      ctx.notify({ type: "info", message: "已重新打开项目", duration: 2500 })
+    },
+
+    // 复制项目（主人裁定 2026-12-31，GAP-08，Things 同名副本规则）：新 id 复制标题/
+    // 备注/标签/领域/headings/全部任务（开放状态），插入侧栏末尾，可撤销。
+    duplicateProject: async (id) => {
+      const state = ctx.get()
+      const project = state.projects.find((item) => item.id === id)
+      if (!project) return
+      const now = Date.now()
+      const newId = ctx.deps.newId()
+      const headingIdMap = new Map<string, string>()
+      const sourceHeadings = state.headings
+        .filter((heading) => heading.projectId === id)
+        .sort((a, b) => a.order - b.order)
+      const copiedHeadings: Heading[] = sourceHeadings.map((heading) => {
+        const headingId = ctx.deps.newId()
+        headingIdMap.set(heading.id, headingId)
+        return { ...heading, id: headingId, projectId: newId }
+      })
+      const copiedTasks: Task[] = state.tasks
+        .filter((task) => task.projectId === id)
+        .map((task) => ({
+          ...clone(task),
+          id: ctx.deps.newId(),
+          projectId: newId,
+          headingId: task.headingId ? (headingIdMap.get(task.headingId) ?? null) : null,
+          status: "open" as const,
+          completedAt: null,
+          canceledAt: null,
+          deletedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        }))
+      const maxOrder = state.projects.reduce((max, item) => Math.max(max, item.order), -1)
+      const copy: Project = {
+        ...clone(project),
+        id: newId,
+        order: maxOrder + 1,
+        createdAt: now,
+        completedAt: null,
+      }
+
+      await ctx.coordinator.waitForIdle()
+      try {
+        await ctx.deps.storage.transaction(async (tx) => {
+          await tx.putProject(clone(copy))
+          for (const heading of copiedHeadings) await tx.putHeading(clone(heading))
+          if (copiedTasks.length > 0) await tx.putTasks(copiedTasks)
+        })
+      } catch {
+        ctx.notify({ type: "error", message: "复制项目保存失败，请重试" })
+        return
+      }
+      for (const task of copiedTasks) ctx.coordinator.markTaskPersisted(task)
+
+      const entry: UndoEntry = {
+        label: "已复制项目",
+        projects: [copy],
+        headings: copiedHeadings,
+        tasks: copiedTasks,
+        deleteProjectIds: [newId],
+        deleteHeadingIds: copiedHeadings.map((heading) => heading.id),
+        deleteTaskIds: copiedTasks.map((task) => task.id),
+      }
+      ctx.set((current) => ({
+        projects: [...current.projects, copy],
+        headings: [...current.headings, ...copiedHeadings],
+        tasks: [...current.tasks, ...copiedTasks],
+        undoStack: [...current.undoStack.slice(-19), entry],
+      }))
+      ctx.notify({
+        type: "info",
+        message: "已复制项目",
+        description: "副本插入侧栏末尾，可撤销",
+        duration: 5500,
+        action: { label: "撤销", run: () => void ctx.get().undoLast() },
       })
     },
 

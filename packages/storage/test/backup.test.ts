@@ -172,7 +172,7 @@ function validBackupFileJson(): string {
         },
       ],
       projects: [
-        { id: "proj-1", name: "Travel", notes: "", areaId: null, tagIds: ["tag-1"], order: 0, createdAt: 1 },
+        { id: "proj-1", name: "Travel", notes: "", areaId: null, tagIds: ["tag-1"], order: 0, createdAt: 1, completedAt: null },
       ],
       headings: [],
       tags: [{ id: "tag-1", name: "Trip", color: "#46a83c", order: 0 }],

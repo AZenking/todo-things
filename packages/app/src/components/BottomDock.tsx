@@ -4,9 +4,9 @@ import {
   CalendarDays,
   ChevronDown,
   Ellipsis,
-  ListPlus,
   Plus,
   Search,
+  SquarePlus,
   Trash2,
   X,
 } from "lucide-react"
@@ -144,20 +144,27 @@ export function BottomDock() {
         </>
       ) : (
         <>
-          <DockButton label="新建待办事项" disabled={newDisabled} onClick={() => newTask()}>
+          <DockButton
+            label="新建待办事项"
+            disabled={newDisabled}
+            onClick={() => {
+              // Things 行为（主人裁定 2026-12-31）：聚焦了某 heading 下任务时，
+              // 新任务进入同一分组；否则当前项目未分组末尾。
+              const target = targetIds.length > 0 ? tasks.find((task) => task.id === targetIds[0]) : null
+              const headingId =
+                view.type === "project" && target && target.projectId === view.projectId
+                  ? target.headingId
+                  : null
+              newTask(headingId ? { headingId } : undefined)
+            }}
+          >
             <Plus strokeWidth={1.8} />
           </DockButton>
 
-          {view.type === "project" && targetTask && (
-            <DockButton
-              label="设置分组"
-              onClick={() => {
-                if (view.type === "project" && targetTask) {
-                  openHeadingDialog({ projectId: view.projectId, taskId: targetTask.id })
-                }
-              }}
-            >
-              <ListPlus strokeWidth={1.8} />
+          {view.type === "project" && (
+            // 方框 +（Things 3 底栏第 2 钮, 主人裁定 2026-12-31）：无需选中任务即可新建分组。
+            <DockButton label="新建标题" onClick={() => openHeadingDialog({ projectId: view.projectId })}>
+              <SquarePlus strokeWidth={1.8} />
             </DockButton>
           )}
 

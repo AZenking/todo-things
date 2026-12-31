@@ -63,7 +63,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   // Things 3 has no persistent "新建项目" placeholder row: hide unnamed seed/demo
   // projects in the sidebar; creation stays in the 新建列表 menu.
   const namedProjects = (list: typeof projects) =>
-    list.filter((project) => project.name.trim().length > 0)
+    list.filter((project) => project.name.trim().length > 0 && !project.completedAt)
   const standaloneProjects = namedProjects(projects.filter((project) => !project.areaId))
 
   const go = (next: View) => {

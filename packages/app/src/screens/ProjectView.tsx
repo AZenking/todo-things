@@ -38,6 +38,9 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const deleteProject = useAppStore((state) => state.deleteProject)
   const updateHeading = useAppStore((state) => state.updateHeading)
   const deleteHeading = useAppStore((state) => state.deleteHeading)
+  const completeProject = useAppStore((state) => state.completeProject)
+  const reopenProject = useAppStore((state) => state.reopenProject)
+  const duplicateProject = useAppStore((state) => state.duplicateProject)
   const clearFocusProjectTitle = useAppStore((state) => state.clearFocusProjectTitle)
   const areas = useAppStore((state) => state.areas)
   const tags = useAppStore((state) => state.tags)
@@ -164,6 +167,11 @@ export function ProjectView({ projectId }: { projectId: string }) {
         <ListOptionsMenu
           onNewHeading={() => openHeadingDialog({ projectId: project.id })}
           onManageTags={() => setTagPickerOpen(true)}
+          onCompleteProject={() => {
+            if (project.completedAt) void reopenProject(project.id)
+            else void completeProject(project.id)
+          }}
+          onDuplicateProject={() => void duplicateProject(project.id)}
           onDeleteProject={() =>
             requestConfirm({
               title: `删除项目「${project.name.trim() || "新建项目"}」？`,

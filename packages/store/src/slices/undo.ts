@@ -37,6 +37,7 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
         return !!task && task.status === "open" && task.updatedAt === task.createdAt
       })
       const createdProjectIds = entry.deleteProjectIds ?? []
+      const createdHeadingIds = entry.deleteHeadingIds ?? []
 
       // Pending writes for these entities must settle before the undo snapshot is committed,
       // otherwise an older queued write could overwrite the restored values.
@@ -60,6 +61,7 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
           }
           for (const id of createdTaskIds) await tx.deleteTask(id)
           for (const id of createdProjectIds) await tx.deleteProject(id)
+          for (const id of createdHeadingIds) await tx.deleteHeading(id)
           if (entry.sortOrders) await tx.putSortOrders(nextSortOrders)
         })
       } catch {
@@ -96,7 +98,7 @@ export function createUndoActions(ctx: StoreContext): Pick<AppStoreActions, "und
             !(createdTaskIds.includes(task.id) && task.status === "open" && task.updatedAt === task.createdAt),
         ),
         projects: mergedProjects.filter((project) => !createdProjectIds.includes(project.id)),
-        headings: mergedHeadings,
+        headings: mergedHeadings.filter((heading) => !createdHeadingIds.includes(heading.id)),
         areas: mergedAreas,
         tags: mergedTags,
         sortOrders: nextSortOrders,

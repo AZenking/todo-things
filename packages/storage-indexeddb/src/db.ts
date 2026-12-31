@@ -72,5 +72,21 @@ export class TodoThingsDB extends Dexie {
           if (task.reminder === undefined) task.reminder = null
         })
       })
+    // Version 4 adds project completion (主人裁定 2026-12-31). No indexes; the upgrade
+    // only normalizes rows written by older versions (schemaless in Dexie).
+    this.version(4)
+      .stores({
+        tasks: "id, status, projectId, headingId, plannedDate, deadlineDate",
+        projects: "id, order",
+        headings: "id, projectId, order",
+        tags: "id",
+        areas: "id, order",
+        meta: "key",
+      })
+      .upgrade(async (tx: Transaction) => {
+        await tx.table("projects").toCollection().modify((project: Record<string, unknown>) => {
+          if (project.completedAt === undefined) project.completedAt = null
+        })
+      })
   }
 }

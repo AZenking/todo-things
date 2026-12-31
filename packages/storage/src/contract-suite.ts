@@ -116,7 +116,7 @@ export function defineStorageContract(options: StorageContractOptions): void {
         reminder: { at: 1_710_000_000_000, timeZone: "Asia/Shanghai" },
         order: 3,
       })
-      const project: Project = { id: "proj-1", name: "Project", notes: "", areaId: "area-1", tagIds: ["tag-1"], order: 0, createdAt: 5 }
+      const project: Project = { id: "proj-1", name: "Project", notes: "", areaId: "area-1", tagIds: ["tag-1"], order: 0, createdAt: 5, completedAt: null }
       const heading = { id: "head-1", projectId: "proj-1", name: "Heading", order: 0 }
       const tag: Tag = { id: "tag-1", name: "Focus", color: "#3e6db5", order: 2 }
       const area: Area = { id: "area-1", name: "Area", notes: "note", tagIds: ["tag-1"], order: 1, createdAt: 6 }

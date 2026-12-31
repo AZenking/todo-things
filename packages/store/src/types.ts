@@ -222,6 +222,11 @@ export interface AppStoreActions {
   updateHeading: (id: string, name: string) => Promise<void>
   /** 删除 heading 分组：组内任务保留在项目（清 headingId），可撤销。 */
   deleteHeading: (id: string) => Promise<void>
+  /** 完成项目（GAP-08）：侧栏隐藏，可撤销/重新打开。 */
+  completeProject: (id: string) => Promise<void>
+  reopenProject: (id: string) => Promise<void>
+  /** 复制项目为新 id 的完整副本（标题/备注/标签/headings/任务），可撤销。 */
+  duplicateProject: (id: string) => Promise<void>
   /** Re-homes a project into an area (or out to standalone with null). */
   moveProject: (id: string, areaId: string | null) => boolean
   /** Sets or clears the repetition rule of an open task. */

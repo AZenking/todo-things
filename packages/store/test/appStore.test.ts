@@ -781,6 +781,66 @@ describe("areas, tags and containers", () => {
     expect(h.storage.tasks.get("t1")?.projectId).toBe("p1")
   })
 
+  it("completes a project (hidden from sidebar) and undo/reopen restores it (主人裁定 2026-12-31)", async () => {
+    h = createHarness({
+      projects: [{ id: "p1", name: "要完成的项目", notes: "", areaId: null, tagIds: [], order: 0, createdAt: NOW, completedAt: null }],
+    })
+    await h.store.getState().initialize()
+    h.store.getState().navigate({ type: "project", projectId: "p1" })
+    await h.store.getState().completeProject("p1")
+    let state = h.store.getState()
+    expect(state.projects.find((project) => project.id === "p1")?.completedAt).toBeGreaterThan(0)
+    // 在该项目视图内完成 → 导航离开
+    expect(state.view.type).toBe("today")
+    expect(h.storage.projects.get("p1")?.completedAt).toBeGreaterThan(0)
+    // ⌘Z 撤销 → completedAt 恢复为 null
+    await h.store.getState().undoLast()
+    expect(h.store.getState().projects.find((project) => project.id === "p1")?.completedAt).toBeNull()
+    // 再完成 + 菜单重开路径 reopenProject
+    await h.store.getState().completeProject("p1")
+    await h.store.getState().reopenProject("p1")
+    expect(h.store.getState().projects.find((project) => project.id === "p1")?.completedAt).toBeNull()
+    expect(h.storage.projects.get("p1")?.completedAt).toBeNull()
+  })
+
+  it("duplicates a project with headings and open tasks, undo removes the copy", async () => {
+    h = createHarness({
+      tasks: [
+        makeTask({ id: "t1", projectId: "p1", headingId: "h1", organized: true, tagIds: ["tag-1"] }),
+        makeTask({ id: "t2", projectId: "p1", organized: true }),
+      ],
+      projects: [{ id: "p1", name: "原项目", notes: "备忘", areaId: null, tagIds: ["tag-1"], order: 0, createdAt: NOW, completedAt: null }],
+      headings: [{ id: "h1", projectId: "p1", name: "分组", order: 0 }],
+      tags: [{ id: "tag-1", name: "工作", order: 0 }],
+    })
+    await h.store.getState().initialize()
+    await h.store.getState().duplicateProject("p1")
+    const state = h.store.getState()
+    const copy = state.projects.find((project) => project.id !== "p1")!
+    expect(copy.name).toBe("原项目") // Things 同名副本规则
+    expect(copy.completedAt).toBeNull()
+    const copyHeadings = state.headings.filter((heading) => heading.projectId === copy.id)
+    expect(copyHeadings.map((heading) => heading.name)).toEqual(["分组"])
+    const copyTasks = state.tasks.filter((task) => task.projectId === copy.id)
+    expect(copyTasks).toHaveLength(2)
+    expect(copyTasks.every((task) => task.status === "open")).toBe(true)
+    // t1 带自身标签与分组；副本任务同名对应且分组映射到新 heading
+    expect(copyTasks.find((task) => task.tagIds.includes("tag-1"))).toBeDefined()
+    const copyGrouped = copyTasks.find((task) => task.headingId !== null)!
+    expect(copyTasks.find((task) => task.id === copyGrouped.id)?.title).toBe("Task one")
+    expect(state.tasks.find((task) => task.id === "t1")!.title).toBe("Task one")
+    expect(copyGrouped.headingId).toBe(copyHeadings[0]!.id)
+    expect(h.storage.projects.has(copy.id)).toBe(true)
+    // ⌘Z：副本项目+headings+任务整体移除
+    await h.store.getState().undoLast()
+    const after = h.store.getState()
+    expect(after.projects.find((project) => project.id === copy.id)).toBeUndefined()
+    expect(after.headings.some((heading) => heading.projectId === copy.id)).toBe(false)
+    expect(after.tasks.some((task) => task.projectId === copy.id)).toBe(false)
+    expect(h.storage.projects.has(copy.id)).toBe(false)
+    expect(h.storage.headings.has(copyHeadings[0]!.id)).toBe(false)
+  })
+
   it("renames and deletes a heading keeping its tasks, with undo (主人裁定 2026-12-31)", async () => {
     h = createHarness({
       tasks: [makeTask({ id: "t1", projectId: "p1", headingId: "h1", organized: true })],

@@ -111,6 +111,55 @@ test.describe("ORG 领域/项目/Heading + TAG 标签", () => {
 		}
 	})
 
+	test("PROJECT-DOCK 项目页底栏：新建标题按钮与完成/复制项目菜单（主人裁定 2026-12-31）", async ({ page }) => {
+		await gotoApp(page)
+		await page.locator("aside").getByText("行前准备").click()
+		const dock = page.locator('[data-testid="bottom-dock"]')
+		// 方框 +（新建标题）：无需选中任务即可新建分组 → dialog → 新分组出现
+		await dock.locator('[aria-label="新建标题"]').click()
+		const dialog = page.locator('[role="dialog"]')
+		await expect(dialog).toBeVisible()
+		await dialog.getByLabel("分组名称").fill("E2E-底栏新分组")
+		await dialog.getByRole("button", { name: "新建分组" }).click()
+		await expect(page.getByRole("heading", { name: "E2E-底栏新分组" })).toBeVisible()
+		// 底栏固定 5 钮：新建待办事项/新建标题/安排日期/移动到项目/搜索（无第 6 个「设置分组」）
+		await expect(dock.locator('[aria-label="新建待办事项"]')).toBeVisible()
+		await expect(dock.locator('[aria-label="新建标题"]')).toBeVisible()
+		await expect(dock.locator('[aria-label="安排日期"]')).toBeVisible()
+		await expect(dock.locator('[aria-label="移动到项目"]')).toBeVisible()
+		await expect(dock.locator('[aria-label="搜索"]')).toBeVisible()
+		await expect(dock.locator('[aria-label="设置分组"]')).toHaveCount(0)
+		// 新建待办事项在项目页归属当前项目（且带聚焦任务时进入同分组）
+		const groupedRow = page.locator("[data-task-row]").filter({ hasText: "订去程机票" }).first()
+		await groupedRow.click()
+		await dock.locator('[aria-label="新建待办事项"]').click()
+		const title = page.getByLabel("任务标题")
+		await expect(title).toBeVisible()
+		await title.fill("E2E-底栏同分组任务")
+		await title.press("Enter")
+		// 编辑器关闭后新任务行在项目内
+		await expect(page.locator("[data-task-row]").filter({ hasText: "E2E-底栏同分组任务" })).toBeVisible()
+		// ⋯ 菜单：完成项目 → 项目从侧栏消失；撤销恢复
+		await page.getByRole("button", { name: "列表选项" }).click()
+		await page.getByRole("menuitem", { name: "完成项目" }).click()
+		await expect(page.locator("aside").getByText("行前准备")).toHaveCount(0)
+		// 其它项目（领域「工作」）仍在侧栏
+		await expect(page.locator("aside").getByRole("button", { name: "工作 1" })).toBeVisible()
+		await page.getByRole("button", { name: "撤销" }).click()
+		await expect(page.locator("aside").getByText("行前准备")).toBeVisible()
+		// 刷新持久：完成后撤销的项目数据完整
+		await page.reload()
+		await expect(page.locator("aside").getByText("行前准备")).toBeVisible()
+		// 撤销后视图停在今天，回项目页再测复制
+		await page.locator("aside").getByText("行前准备").click()
+		// 复制项目 → 同名副本插入侧栏（两行同名），撤销移除副本
+		await page.getByRole("button", { name: "列表选项" }).click()
+		await page.getByRole("menuitem", { name: "复制项目" }).click()
+		await expect(page.locator("aside").getByText("行前准备")).toHaveCount(2)
+		await page.getByRole("button", { name: "撤销" }).click()
+		await expect(page.locator("aside").getByText("行前准备")).toHaveCount(1)
+	})
+
 	test("ORG-03 项目内 Heading 分组", async ({ page }) => {
 		await gotoApp(page)
 		// 种子项目「行前准备」已有 交通/住宿 两个 heading

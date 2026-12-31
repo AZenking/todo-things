@@ -36,9 +36,10 @@ export function createSeedData(now = Date.now()): SeedData {
       tagIds: [],
       order: 0,
       createdAt: now,
+      completedAt: null,
     },
-    { id: PROJECT_WORK, name: "工作", notes: "", areaId: AREA_WORK, tagIds: [], order: 1, createdAt: now },
-    { id: PROJECT_EMPTY, name: "", notes: "", areaId: null, tagIds: [], order: 2, createdAt: now },
+    { id: PROJECT_WORK, name: "工作", notes: "", areaId: AREA_WORK, tagIds: [], order: 1, createdAt: now, completedAt: null },
+    { id: PROJECT_EMPTY, name: "", notes: "", areaId: null, tagIds: [], order: 2, createdAt: now, completedAt: null },
   ]
 
   const headings: Heading[] = [

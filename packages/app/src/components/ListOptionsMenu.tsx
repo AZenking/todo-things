@@ -1,4 +1,6 @@
 import {
+  CircleCheck,
+  Copy,
   Download,
   Ellipsis,
   ListPlus,
@@ -24,6 +26,8 @@ export function ListOptionsMenu({
   onNewHeading,
   onDeleteArea,
   onDeleteProject,
+  onCompleteProject,
+  onDuplicateProject,
   onManageTags,
   variant = "page",
 }: {
@@ -32,6 +36,9 @@ export function ListOptionsMenu({
   onDeleteArea?: () => void
   /** Present on project pages: confirm-then-delete flow for the current project. */
   onDeleteProject?: () => void
+  /** 项目完成/重新打开（GAP-08, 主人裁定 2026-12-31）。 */
+  onCompleteProject?: () => void
+  onDuplicateProject?: () => void
   /** Present on area pages: opens the container tag picker. */
   onManageTags?: () => void
   /**
@@ -42,6 +49,11 @@ export function ListOptionsMenu({
 }) {
   const platform = usePlatform()
   if (variant === "nav" && platform.isDesktop) return null
+  const completed = useAppStore((state) => {
+    const view = state.view
+    if (view.type !== "project") return false
+    return !!state.projects.find((project) => project.id === view.projectId)?.completedAt
+  })
   const theme = useAppStore((state) => state.theme)
   const toggleTheme = useAppStore((state) => state.toggleTheme)
   const navigate = useAppStore((state) => state.navigate)
@@ -72,6 +84,18 @@ export function ListOptionsMenu({
           <DropdownMenuItem onSelect={onManageTags}>
             <Palette />
             编辑标签…
+          </DropdownMenuItem>
+        )}
+        {onCompleteProject && (
+          <DropdownMenuItem onSelect={onCompleteProject}>
+            <CircleCheck />
+            {completed ? "重新打开项目" : "完成项目"}
+          </DropdownMenuItem>
+        )}
+        {onDuplicateProject && (
+          <DropdownMenuItem onSelect={onDuplicateProject}>
+            <Copy />
+            复制项目
           </DropdownMenuItem>
         )}
         {onDeleteProject && (

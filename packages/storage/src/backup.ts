@@ -200,6 +200,11 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
     if (typeof rawProject.order !== "number" || typeof rawProject.createdAt !== "number") {
       errors.push(`项目 ${String(rawProject.id)} 排序或创建时间非法`)
     }
+    // completedAt 是新字段：旧备份没有该键（undefined 视为未完成），有则必须是 number|null。
+    const rawCompleted = rawProject.completedAt
+    if (rawCompleted !== undefined && rawCompleted !== null && typeof rawCompleted !== "number") {
+      errors.push(`项目 ${String(rawProject.id)} 完成时间非法`)
+    }
   }
 
   for (const [index, rawHeading] of (data.headings ?? []).entries()) {
@@ -407,7 +412,16 @@ export function validateBackupFile(raw: string): { ok: true; backup: BackupFile 
   }
 
   if (errors.length > 0) return { ok: false, error: errors.slice(0, 5).join("；") }
-  return { ok: true, backup: parsed as unknown as BackupFile }
+  // 旧备份项目补默认 completedAt（未完成），统一新 schema。
+  const normalized = parsed as unknown as BackupFile
+  normalized.data = {
+    ...normalized.data,
+    projects: normalized.data.projects.map((project) => ({
+      ...project,
+      completedAt: project.completedAt ?? null,
+    })),
+  }
+  return { ok: true, backup: normalized }
 }
 
 /** Compares a validated backup against the current database for the confirm dialog. */

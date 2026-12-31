@@ -77,6 +77,11 @@ export interface Project {
   tagIds: string[]
   order: number
   createdAt: number
+  /**
+   * 完成项目时间（主人裁定 2026-12-31）：非空即已完成——侧栏隐藏、可重新打开。
+   * 可选字段：旧数据/旧备份无此键等同 null（未完成）。
+   */
+  completedAt?: number | null
 }
 
 export interface Heading {
@@ -145,6 +150,8 @@ export interface UndoEntry {
    */
   deleteTaskIds?: string[]
   deleteProjectIds?: string[]
+  /** Entities created by 项目复制. Undo deletes them while untouched. */
+  deleteHeadingIds?: string[]
 }
 
 /** Things 3-like tag palette; the first entry is the default when `Tag.color` is unset. */
