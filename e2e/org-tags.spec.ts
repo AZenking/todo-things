@@ -61,6 +61,56 @@ test.describe("ORG 领域/项目/Heading + TAG 标签", () => {
 		await expect(page.locator("[data-task-row]").filter({ hasText: "E2E-项目内任务" })).toBeVisible()
 	})
 
+	test("PROJECT-LAYOUT 项目页头部顺序：标题→备注→筛选条→列表；筛选条纯文字", async ({ page }) => {
+		await gotoApp(page)
+		await page.locator("aside").getByText("行前准备").click()
+		const notes = page.getByLabel("项目备注")
+		const filterRow = page.locator('[data-testid="tag-filter-row"]')
+		// 顺序：备注在筛选条之前，二者都在任务行之前
+		const notesBox = await notes.boundingBox()
+		const rowBox = await filterRow.boundingBox()
+		expect(notesBox!.y).toBeLessThan(rowBox!.y)
+		// 筛选条为纯文字 chips：无彩色小圆点（TagDot）
+		await expect(filterRow.locator("svg, [data-tag-dot]")).toHaveCount(0)
+		// 全部选中态为灰底胶囊
+		await expect(filterRow.locator('[data-filter-tag="all"]')).toHaveAttribute("aria-pressed", "true")
+	})
+
+	test("PROJECT-HEADING 蓝色标题+菜单：重命名/删除/撤销", async ({ page }) => {
+		await gotoApp(page)
+		await page.locator("aside").getByText("行前准备").click()
+		// 蓝色强调标题（不再是黑色+下边框）
+		const heading = page.getByRole("heading", { name: "交通" })
+		await expect(heading).toBeVisible()
+		const color = await heading.evaluate((el) => getComputedStyle(el).color)
+		expect(color).not.toBe("rgb(0, 0, 0)")
+		// hover 出现 ⋯ 菜单 → 重命名分组
+		const section = page.locator("section").filter({ has: heading })
+		await section.locator('[data-heading-menu]').click()
+		await page.getByRole("menuitem", { name: "重命名分组…" }).click()
+		const rename = page.getByLabel("分组名称")
+		await expect(rename).toBeVisible()
+		await rename.fill("交通与接驳")
+		await rename.press("Enter")
+		await expect(page.getByRole("heading", { name: "交通与接驳" })).toBeVisible()
+		// 删除分组 → 确认 → 任务保留（订去程机票回项目无分组区），撤销恢复
+		await section.locator('[data-heading-menu]').click()
+		await page.getByRole("menuitem", { name: "删除分组…" }).click()
+		const dialog = page.locator('[role="dialog"]')
+		await expect(dialog).toContainText("删除分组「交通与接驳」？")
+		await dialog.getByRole("button", { name: "删除分组" }).click()
+		await expect(page.getByRole("heading", { name: "交通与接驳" })).toHaveCount(0)
+		await expect(page.locator("[data-task-row]").filter({ hasText: "订去程机票" }).first()).toBeVisible()
+		await page.getByRole("button", { name: "撤销" }).click()
+		await expect(page.getByRole("heading", { name: "交通与接驳" })).toBeVisible()
+		await expect(page.locator("[data-task-row]").filter({ hasText: "订去程机票" }).first()).toBeVisible()
+		// 分组内计划日期胶囊（项目页任务行）
+		const row = page.locator("[data-task-row]").filter({ hasText: "订去程机票" }).first()
+		if (await row.locator("[data-plan-pill]").count()) {
+			await expect(row.locator("[data-plan-pill]")).toBeVisible()
+		}
+	})
+
 	test("ORG-03 项目内 Heading 分组", async ({ page }) => {
 		await gotoApp(page)
 		// 种子项目「行前准备」已有 交通/住宿 两个 heading

@@ -8,7 +8,13 @@ export function createProjectActions(
   ctx: StoreContext,
 ): Pick<
   AppStoreActions,
-  "createProject" | "updateProject" | "createHeading" | "resetSampleData" | "deleteProject"
+  | "createProject"
+  | "updateProject"
+  | "createHeading"
+  | "resetSampleData"
+  | "deleteProject"
+  | "updateHeading"
+  | "deleteHeading"
 > {
   return {
     createProject: async (options: { areaId?: string | null } = {}) => {
@@ -70,6 +76,71 @@ export function createProjectActions(
       }
       ctx.set((current) => ({ headings: [...current.headings, heading] }))
       return heading.id
+    },
+
+    updateHeading: async (id, name) => {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      const state = ctx.get()
+      const heading = state.headings.find((item) => item.id === id)
+      if (!heading || heading.name === trimmed) return
+      const updated: Heading = { ...heading, name: trimmed }
+      try {
+        await ctx.deps.storage.transaction((tx) => tx.putHeading(clone(updated)))
+      } catch {
+        ctx.notify({ type: "error", message: "重命名分组失败，请重试" })
+        return
+      }
+      ctx.set((current) => ({
+        headings: current.headings.map((item) => (item.id === id ? updated : item)),
+      }))
+    },
+
+    // 删除分组（主人裁定 2026-12-31）：组内任务保留在项目（清 headingId），可撤销。
+    deleteHeading: async (id) => {
+      const state = ctx.get()
+      const heading = state.headings.find((item) => item.id === id)
+      if (!heading) return
+      const affectedTasks = state.tasks.filter((task) => task.headingId === id)
+      const clearedTasks: Task[] = affectedTasks.map((task) => ({ ...task, headingId: null }))
+
+      await ctx.coordinator.waitForIdle()
+      try {
+        await ctx.deps.storage.transaction(async (tx) => {
+          await tx.deleteHeading(id)
+          if (clearedTasks.length > 0) await tx.putTasks(clearedTasks)
+        })
+      } catch {
+        ctx.notify({ type: "error", message: "删除分组保存失败，请重试" })
+        return
+      }
+      for (const task of clearedTasks) ctx.coordinator.markTaskPersisted(task)
+
+      const entry: UndoEntry = {
+        label: "已删除分组",
+        tasks: affectedTasks,
+        headings: [heading],
+      }
+      ctx.set((current) => ({
+        headings: current.headings.filter((item) => item.id !== id),
+        tasks: current.tasks.map((task) => (task.headingId === id ? { ...task, headingId: null } : task)),
+        undoStack: [...current.undoStack.slice(-19), entry],
+        ...(current.editingId && affectedTasks.some((task) => task.id === current.editingId)
+          ? { editingId: null, editorError: null }
+          : {}),
+      }))
+      ctx.notify({
+        type: "info",
+        message: "已删除分组",
+        description: affectedTasks.length > 0 ? `${affectedTasks.length} 个任务保留在项目中，可撤销恢复` : "可撤销恢复",
+        duration: 5500,
+        action: {
+          label: "撤销",
+          run: () => {
+            void ctx.get().undoLast()
+          },
+        },
+      })
     },
 
     // 删除项目（主人裁定 2026-12-31，R02 数据不丢失）：任务清 projectId/headingId

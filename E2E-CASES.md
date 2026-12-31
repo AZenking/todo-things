@@ -49,6 +49,15 @@
 - 对齐状态：🔵 当前 app 实现了 ⌘1..6（增强）。
 - 自动化：`e2e/shortcuts.spec.ts::NAV-04 数字键切视图`（测当前 app 自身行为）
 
+### PROJECT-LAYOUT 项目页头部顺序与样式（Things 3 截图对齐，主人裁定 2026-12-31）
+- 顺序：标题行（进度环+项目名+⋯菜单）→ 项目备注 → 标签筛选条 → 任务列表（原筛选条在备注之前，已调换）。
+- 标签筛选条：纯文字 chips（无彩色小圆点，全部视图统一）；选中灰底圆角胶囊（bg-hover），未选灰字；放不下时尾部「…」菜单列出其余标签仍可筛选（ResizeObserver 测量）；移动端单行滑动。
+- Heading 分组：蓝色强调文字（text-accent semibold，去黑字+下边框），右侧 ⋯ 菜单（hover 常显）：在此分组新建任务/重命名分组（inline，Enter 或失焦提交、Esc 取消）/删除分组（确认弹窗，任务保留在项目清 headingId，可撤销；store 新增 updateHeading/deleteHeading + UndoEntry.headings 恢复）。
+- 项目页任务行：有计划日的任务在 checkbox 后、标题前显示灰色圆角计划日期胶囊（dateText：今天/明天/1月20日，data-plan-pill；仅项目页，其它视图不重复）。
+- 深浅主题走现有 token；窄屏 flex-wrap 不溢出。
+- 对齐状态：✅。
+- 自动化：`e2e/org-tags.spec.ts::PROJECT-LAYOUT`、`e2e/org-tags.spec.ts::PROJECT-HEADING`；单测 `packages/store/test/appStore.test.ts`（updateHeading/deleteHeading+撤销）。
+
 ### NAV-05 底部工具栏日历/移动按钮目标门控
 - 前置条件：主窗口底部工具栏可见（桌面宽度）。
 - 步骤：未选中任务观察「日历（安排日期）」「→（移动到项目）」；单击行聚焦后观察；点击空白/切视图/Esc 关编辑器后再观察。

@@ -218,6 +218,10 @@ export interface AppStoreActions {
   deleteArea: (id: string) => Promise<void>
   /** 确认删除项目（主人裁定 2026-12-31）：任务保留（清 projectId/headingId），可撤销。 */
   deleteProject: (id: string) => Promise<void>
+  /** 重命名 heading 分组（项目页 ⋯ 菜单，主人裁定 2026-12-31）。 */
+  updateHeading: (id: string, name: string) => Promise<void>
+  /** 删除 heading 分组：组内任务保留在项目（清 headingId），可撤销。 */
+  deleteHeading: (id: string) => Promise<void>
   /** Re-homes a project into an area (or out to standalone with null). */
   moveProject: (id: string, areaId: string | null) => boolean
   /** Sets or clears the repetition rule of an open task. */

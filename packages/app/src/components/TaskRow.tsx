@@ -11,7 +11,7 @@ import {
 } from "lucide-react"
 import { Checkbox, TagDot } from "@todo-things/ui"
 import { TaskContextMenu } from "@/components/TaskMoreMenu"
-import { deadlineInfo, reminderDueState } from "@todo-things/core"
+import { dateText, deadlineInfo, reminderDueState } from "@todo-things/core"
 import type { Tag, Task, View } from "@todo-things/core"
 import { cn } from "@todo-things/ui"
 import { taskContext } from "@todo-things/core"
@@ -36,12 +36,15 @@ export function TaskRow({
   selected = false,
   dim = false,
   forcePlanBadge = false,
+  showPlanDate = false,
 }: {
   task: Task
   view: View
   dragHandleProps?: DragHandleProps
   planBadgeDate?: string
   selected?: boolean
+  /** 项目页计划日期胶囊（主人裁定 2026-12-31）：checkbox 之后、标题之前。 */
+  showPlanDate?: boolean
   /** 隐藏稍后项 rows: Things renders parked/future tasks grayed in place. */
   dim?: boolean
   /** Show the 📅 计划 badge for any planned date (later-items list). */
@@ -351,6 +354,14 @@ export function TaskRow({
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          {showPlanDate && task.plannedDate && (
+            <span
+              data-plan-pill
+              className="shrink-0 rounded-full bg-hover px-2 text-[12px] font-normal leading-[20px] text-muted"
+            >
+              {dateText(task.plannedDate, today)}
+            </span>
+          )}
           <span
             className={cn(
               "break-words text-[17px] font-medium leading-[26px] text-ink [overflow-wrap:anywhere] transition-opacity duration-500 md:text-[15px] md:font-normal md:leading-[22px]",

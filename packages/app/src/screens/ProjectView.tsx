@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ChevronRight } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
+import { HeadingMenu } from "@/components/HeadingMenu"
 import { ListOptionsMenu } from "@/components/ListOptionsMenu"
 import { NewTaskGhost } from "@/components/NewTaskGhost"
 import { TaskList } from "@/components/TaskList"
@@ -35,6 +36,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const openHeadingDialog = useAppStore((state) => state.openHeadingDialog)
   const requestConfirm = useAppStore((state) => state.requestConfirm)
   const deleteProject = useAppStore((state) => state.deleteProject)
+  const updateHeading = useAppStore((state) => state.updateHeading)
+  const deleteHeading = useAppStore((state) => state.deleteHeading)
   const clearFocusProjectTitle = useAppStore((state) => state.clearFocusProjectTitle)
   const areas = useAppStore((state) => state.areas)
   const tags = useAppStore((state) => state.tags)
@@ -42,6 +45,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const completionGhosts = useAppStore((state) => state.completionGhosts)
   const today = useAppStore((state) => state.today)
   const [filterTagId, setFilterTagId] = useState<string | null>(null)
+  const [renamingHeadingId, setRenamingHeadingId] = useState<string | null>(null)
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
   // 隐藏稍后项 collapse is session-local (实测 GAP-02: 不入库).
   const [laterOpen, setLaterOpen] = useState(false)
@@ -182,8 +186,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
         />
       </header>
 
-      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
-
+      {/* 截图顺序（主人裁定 2026-12-31）：标题 → 备注 → 标签筛选条 → 任务列表 */}
       <Textarea
         ref={memoRef}
         aria-label="项目备注"
@@ -191,8 +194,10 @@ export function ProjectView({ projectId }: { projectId: string }) {
         rows={1}
         value={project.notes}
         onChange={(event) => updateProject(project.id, { notes: event.target.value })}
-        className="mb-9 mt-2 min-h-0 resize-none overflow-hidden border-0 bg-transparent p-0 text-[16px] font-normal leading-6 text-muted outline-none placeholder:text-hint focus-visible:border-0 focus-visible:ring-0 md:mb-[39px] md:mt-[7px] md:text-[14px] md:leading-[22px]"
+        className="mb-9 mt-2 min-h-0 resize-none overflow-hidden border-0 bg-transparent p-0 text-[16px] font-normal leading-6 text-muted outline-none placeholder:text-hint focus-visible:border-0 focus-visible:ring-0 md:mb-6 md:mt-[7px] md:text-[14px] md:leading-[22px]"
       />
+
+      <TagFilterRow tags={filterTags} value={filterTagId} onChange={setFilterTagId} />
 
       {ungrouped.length > 0 && (
         <TaskList
@@ -200,6 +205,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
           view={view}
           groupKey={`project:${project.id}`}
           dragDisabled={filterTagId !== null}
+          showPlanDate
         />
       )}
 
@@ -208,15 +214,57 @@ export function ProjectView({ projectId }: { projectId: string }) {
           key={group.heading.id}
           className={cn(index === 0 && ungrouped.length === 0 ? "mt-0" : "mt-8")}
         >
-          <h2 className="mb-2 border-b border-line pb-2 text-[18px] font-semibold leading-[26px] text-ink md:text-[16px] md:leading-6">
-            {group.heading.name}
-          </h2>
+          {/* Things 3 截图（主人裁定 2026-12-31）：蓝色强调标题 + 右侧常显 ⋯ 菜单 */}
+          {renamingHeadingId === group.heading.id ? (
+            <input
+              autoFocus
+              aria-label="分组名称"
+              defaultValue={group.heading.name}
+              className="mb-1.5 w-full max-w-[320px] rounded-md border border-line bg-transparent px-1 py-0.5 text-[18px] font-semibold leading-[26px] text-accent outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:text-[16px] md:leading-6"
+              onBlur={(event) => {
+                void updateHeading(group.heading.id, event.target.value)
+                setRenamingHeadingId(null)
+              }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  void updateHeading(group.heading.id, event.currentTarget.value)
+                  setRenamingHeadingId(null)
+                }
+                if (event.key === "Escape") setRenamingHeadingId(null)
+              }}
+            />
+          ) : (
+            <div className="group/heading flex items-baseline justify-between">
+              <h2 className="mb-1.5 text-[18px] font-semibold leading-[26px] text-accent md:text-[16px] md:leading-6">
+                {group.heading.name}
+              </h2>
+              <HeadingMenu
+                onNewTask={() => createTask({ headingId: group.heading.id })}
+                onRename={() => setRenamingHeadingId(group.heading.id)}
+                onDelete={() =>
+                  requestConfirm({
+                    title: `删除分组「${group.heading.name}」？`,
+                    description: `分组内的任务保留在项目中，可撤销恢复。`,
+                    confirmLabel: "删除分组",
+                    cancelLabel: "取消",
+                    danger: true,
+                    onConfirm: () => {
+                      void deleteHeading(group.heading.id)
+                    },
+                  })
+                }
+              />
+            </div>
+          )}
           {group.tasks.length > 0 ? (
             <TaskList
               tasks={group.tasks}
               view={view}
               groupKey={`heading:${group.heading.id}`}
               dragDisabled={filterTagId !== null}
+              showPlanDate
             />
           ) : (
             <NewTaskGhost

@@ -13,11 +13,13 @@ function SortableTaskRow({
   view,
   dragDisabled,
   planBadgeDate,
+  showPlanDate,
 }: {
   task: Task
   view: View
   dragDisabled: boolean
   planBadgeDate?: string
+  showPlanDate?: boolean
 }) {
   const selected = useAppStore((state) => state.selection.includes(task.id))
   // Whole-row drag: listeners bind to the row itself (no handle). Touch uses a move
@@ -46,6 +48,7 @@ function SortableTaskRow({
           task={task}
           view={view}
           planBadgeDate={planBadgeDate}
+          showPlanDate={showPlanDate}
           selected={selected}
           dragHandleProps={
             task.status === "open" ? { attributes, listeners, isDragging } : undefined
@@ -62,12 +65,15 @@ export function TaskList({
   groupKey,
   planBadgeDate,
   dragDisabled = false,
+  showPlanDate = false,
 }: {
   tasks: Task[]
   view: View
   groupKey: string
   planBadgeDate?: string
   dragDisabled?: boolean
+  /** 项目页任务行在标题前显示灰色计划日期胶囊（Things 3 截图, 主人裁定 2026-12-31）。 */
+  showPlanDate?: boolean
 }) {
   const editingId = useAppStore((state) => state.editingId)
   const draft = useAppStore((state) => state.draft)
@@ -116,6 +122,7 @@ export function TaskList({
               view={view}
               dragDisabled={draggingDisabled}
               planBadgeDate={planBadgeDate}
+              showPlanDate={showPlanDate}
             />
           )
         })}

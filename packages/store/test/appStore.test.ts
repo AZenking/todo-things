@@ -781,6 +781,41 @@ describe("areas, tags and containers", () => {
     expect(h.storage.tasks.get("t1")?.projectId).toBe("p1")
   })
 
+  it("renames and deletes a heading keeping its tasks, with undo (主人裁定 2026-12-31)", async () => {
+    h = createHarness({
+      tasks: [makeTask({ id: "t1", projectId: "p1", headingId: "h1", organized: true })],
+      projects: [{ id: "p1", name: "项目", notes: "", areaId: null, tagIds: [], order: 0, createdAt: NOW }],
+      headings: [{ id: "h1", projectId: "p1", name: "旧名", order: 0 }],
+    })
+    await h.store.getState().initialize()
+    // 重命名：仅改名，任务与归属不动
+    await h.store.getState().updateHeading("h1", "  新名 ")
+    let state = h.store.getState()
+    expect(state.headings.find((heading) => heading.id === "h1")?.name).toBe("新名")
+    expect(state.tasks.find((task) => task.id === "t1")?.headingId).toBe("h1")
+    expect(h.storage.headings.get("h1")?.name).toBe("新名")
+    // 空名/同名不写
+    await h.store.getState().updateHeading("h1", "   ")
+    await h.store.getState().updateHeading("h1", "新名")
+    expect(h.storage.headings.get("h1")?.name).toBe("新名")
+    // 删除：任务保留在项目（清 headingId），撤销恢复分组与归属
+    await h.store.getState().deleteHeading("h1")
+    state = h.store.getState()
+    expect(state.headings.find((heading) => heading.id === "h1")).toBeUndefined()
+    const cleared = state.tasks.find((task) => task.id === "t1")!
+    expect(cleared.headingId).toBeNull()
+    expect(cleared.projectId).toBe("p1")
+    expect(h.storage.headings.has("h1")).toBe(false)
+    expect(h.storage.tasks.get("t1")?.headingId).toBeNull()
+    expect(h.notices.at(-1)?.action).toBeDefined()
+    await h.store.getState().undoLast()
+    const restored = h.store.getState()
+    expect(restored.headings.find((heading) => heading.id === "h1")?.name).toBe("新名")
+    expect(restored.tasks.find((task) => task.id === "t1")?.headingId).toBe("h1")
+    expect(h.storage.headings.has("h1")).toBe(true)
+    expect(h.storage.tasks.get("t1")?.headingId).toBe("h1")
+  })
+
   it("keeps everything when the area deletion transaction fails", async () => {
     h = createHarness({
       tasks: [makeTask({ id: "direct", areaId: "area-1", organized: true })],
