@@ -11,6 +11,7 @@ import {
   isInboxTask,
   isProjectLaterTask,
   isSomeday,
+  logbookCompletedProjects,
   isTaskVisibleInView,
   isTodayTask,
   filterTasksByEffectiveTag,
@@ -303,6 +304,17 @@ describe("blockReorder (multi-select drag)", () => {
     expect(blockReorder(["a", "b", "c"], ["a"], "zzz")).toBeNull() // target not in list
     expect(blockReorder(["a", "b", "c"], [], "a")).toBeNull() // empty group
     expect(blockReorder(["a", "b", "c"], ["a", "zzz"], "b")).toBeNull() // group id missing
+  })
+})
+
+describe("logbook completed projects (主人裁定 2026-12-31)", () => {
+  it("lists only completed projects, newest first", () => {
+    const open = { id: "a", name: "开启", notes: "", areaId: null, tagIds: [], order: 0, createdAt: 1, completedAt: null }
+    const done1 = { id: "b", name: "先完成", notes: "", areaId: null, tagIds: [], order: 1, createdAt: 2, completedAt: 100 }
+    const done2 = { id: "c", name: "后完成", notes: "", areaId: null, tagIds: [], order: 2, createdAt: 3, completedAt: 200 }
+    const legacy = { id: "d", name: "旧数据", notes: "", areaId: null, tagIds: [], order: 3, createdAt: 4 }
+    expect(logbookCompletedProjects([open, done1, done2, legacy])).toEqual([done2, done1])
+    expect(logbookCompletedProjects([open, legacy])).toEqual([])
   })
 })
 

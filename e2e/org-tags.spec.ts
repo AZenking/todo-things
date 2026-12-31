@@ -158,6 +158,32 @@ test.describe("ORG 领域/项目/Heading + TAG 标签", () => {
 		await expect(page.locator("aside").getByText("行前准备")).toHaveCount(2)
 		await page.getByRole("button", { name: "撤销" }).click()
 		await expect(page.locator("aside").getByText("行前准备")).toHaveCount(1)
+		// 日志簿已完成项目条目（主人裁定 2026-12-31）：完成 → 日志簿出现 → 点击打开 → 重新打开恢复
+		await page.getByRole("button", { name: "列表选项" }).click()
+		await page.getByRole("menuitem", { name: "完成项目" }).click()
+		await openView(page, "logbook")
+		const entry = page.locator("[data-logbook-project]").first()
+		await expect(entry).toBeVisible()
+		await expect(entry).toContainText("行前准备")
+		await entry.click()
+		await expect(page.getByLabel("项目名称")).toHaveValue("行前准备")
+		// 菜单「重新打开项目」→ 恢复侧栏，日志簿条目消失
+		await page.getByRole("button", { name: "列表选项" }).click()
+		await page.getByRole("menuitem", { name: "重新打开项目" }).click()
+		await expect(page.locator("aside").getByText("行前准备")).toBeVisible()
+		await openView(page, "logbook")
+		await expect(page.locator("[data-logbook-project]")).toHaveCount(0)
+		// 再完成 → 日志簿出现 → 回项目页用 ⌘Z 撤销 → 恢复且日志簿条目消失
+		await page.locator("aside").getByText("行前准备").click()
+		await page.getByRole("button", { name: "列表选项" }).click()
+		await page.getByRole("menuitem", { name: "完成项目" }).click()
+		await openView(page, "logbook")
+		await expect(page.locator("[data-logbook-project]").first()).toBeVisible()
+		// sonner 会堆叠多条可撤销 toast，点最新一条即可
+		await page.getByRole("button", { name: "撤销" }).first().click()
+		await expect(page.locator("aside").getByText("行前准备")).toBeVisible()
+		await openView(page, "logbook")
+		await expect(page.locator("[data-logbook-project]")).toHaveCount(0)
 	})
 
 	test("ORG-03 项目内 Heading 分组", async ({ page }) => {

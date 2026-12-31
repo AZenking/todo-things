@@ -176,6 +176,16 @@ export function effectiveAreaId(task: Task, projects: Project[]): string | null 
   return null
 }
 
+/**
+ * 日志簿已完成项目（主人裁定 2026-12-31）：completedAt 非空，按完成时间倒序，
+ * 与任务完成条目同日期分组展示。
+ */
+export function logbookCompletedProjects(projects: Project[]): Project[] {
+  return projects
+    .filter((project) => typeof project.completedAt === "number")
+    .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
+}
+
 export function isTaskVisibleInView(
   task: Task,
   view: View,
