@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import {
   ArrowRight,
   CalendarDays,
@@ -57,7 +57,7 @@ export function BottomDock() {
   const view = useAppStore((state) => state.view)
   const tasks = useAppStore((state) => state.tasks)
   const editingId = useAppStore((state) => state.editingId)
-  const selectedId = useAppStore((state) => state.selectedId)
+  const selection = useAppStore((state) => state.selection)
   const newTask = useAppStore((state) => state.newTask)
   const openMoveDialog = useAppStore((state) => state.openMoveDialog)
   const openHeadingDialog = useAppStore((state) => state.openHeadingDialog)
@@ -66,17 +66,57 @@ export function BottomDock() {
   const deleteTask = useAppStore((state) => state.deleteTask)
   const closeEditor = useAppStore((state) => state.closeEditor)
   const [datePickerOpen, setDatePickerOpen] = useState(false)
+  // Dock targets (主人要求 2026-12-31): the focused row, the multi-selection, or the
+  // task being edited. No target → calendar/move disabled with no hover highlight.
+  const [focusedRowId, setFocusedRowId] = useState<string | null>(null)
+
+  useEffect(() => {
+    const rowId = (element: Element | null) =>
+      element?.closest?.("[data-task-row]")?.getAttribute("data-task-id") ?? null
+    const onFocusIn = (event: FocusEvent) => {
+      const id = rowId(event.target as Element | null)
+      // Focus landing on dock buttons/inputs must not clear the row target.
+      if (id) setFocusedRowId(id)
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      const next = event.relatedTarget as Element | null
+      // Keep the target while focus moves into the dock itself (pressing its buttons).
+      if (next?.closest?.("[data-task-row], [data-bottom-dock]")) return
+      setFocusedRowId(null)
+    }
+    document.addEventListener("focusin", onFocusIn)
+    document.addEventListener("focusout", onFocusOut)
+    return () => {
+      document.removeEventListener("focusin", onFocusIn)
+      document.removeEventListener("focusout", onFocusOut)
+    }
+  }, [])
+
+  // Switching views unmounts the rows; drop the stale focus target.
+  const viewKey = JSON.stringify(view)
+  useEffect(() => {
+    setFocusedRowId(null)
+  }, [viewKey])
 
   const editing = !!editingId
-  const selectedTask = selectedId
-    ? (tasks.find((task) => task.id === selectedId && task.status === "open") ?? null)
-    : null
+  const targetIds =
+    selection.length > 0
+      ? selection
+      : focusedRowId
+        ? tasks.some((task) => task.id === focusedRowId && task.status === "open")
+          ? [focusedRowId]
+          : []
+        : []
+  const targetTask =
+    targetIds.length > 0 ? (tasks.find((task) => task.id === targetIds[0]) ?? null) : null
   const factor = editing ? 0.255 : view.type === "anytime" ? 0.125 : 0.1875
   const newDisabled =
     view.type === "upcoming" || view.type === "logbook" || view.type === "trash"
 
   return (
     <div
+      data-bottom-dock
+      data-testid="bottom-dock"
       className="fixed bottom-0 right-0 z-40 hidden h-[41px] items-center justify-around border-t border-line bg-canvas md:flex"
       style={{
         left: "clamp(204px, 25.67vw, 240px)",
@@ -137,13 +177,12 @@ export function BottomDock() {
             <Plus strokeWidth={1.8} />
           </DockButton>
 
-          {view.type === "project" && (
+          {view.type === "project" && targetTask && (
             <DockButton
               label="设置分组"
-              disabled={!selectedTask}
               onClick={() => {
-                if (view.type === "project" && selectedTask) {
-                  openHeadingDialog({ projectId: view.projectId, taskId: selectedTask.id })
+                if (view.type === "project" && targetTask) {
+                  openHeadingDialog({ projectId: view.projectId, taskId: targetTask.id })
                 }
               }}
             >
@@ -151,9 +190,10 @@ export function BottomDock() {
             </DockButton>
           )}
 
-          {selectedTask ? (
+          {targetTask ? (
             <PlannedDatePicker
-              task={selectedTask}
+              task={targetTask}
+              applyIds={targetIds}
               open={datePickerOpen}
               onOpenChange={setDatePickerOpen}
               trigger={
@@ -175,8 +215,8 @@ export function BottomDock() {
 
           <DockButton
             label="移动到项目"
-            disabled={!selectedTask}
-            onClick={() => selectedTask && openMoveDialog(selectedTask.id)}
+            disabled={targetIds.length === 0}
+            onClick={() => targetIds.length > 0 && openMoveDialog(targetIds)}
           >
             <ArrowRight strokeWidth={1.8} />
           </DockButton>

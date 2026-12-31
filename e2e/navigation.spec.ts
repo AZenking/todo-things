@@ -73,6 +73,31 @@ test.describe("TASK 新建与编辑", () => {
 		expect(after).toBe(before)
 	})
 
+	test("DOCK-01 底部工具栏日历/移动按钮随焦点启用禁用", async ({ page }) => {
+		await gotoApp(page)
+		const dock = page.locator('[data-testid="bottom-dock"]')
+		const calendar = dock.locator('[aria-label="安排日期"]')
+		const move = dock.locator('[aria-label="移动到项目"]')
+		// 未选中：禁用（dockButtonClass 的 disabled:pointer-events-none 无 hover 高亮）
+		await expect(calendar).toBeDisabled()
+		await expect(move).toBeDisabled()
+		// 单击行（只聚焦）→ 启用
+		const row = page.locator("[data-task-row]").first()
+		await row.click()
+		await expect(calendar).toBeEnabled()
+		await expect(move).toBeEnabled()
+		// 点击空白（标题区）→ 焦点离开行 → 回到禁用
+		await page.getByRole("heading", { level: 1 }).click()
+		await expect(calendar).toBeDisabled()
+		await expect(move).toBeDisabled()
+		// Esc 关闭编辑器后回到禁用（编辑态 dock 是另一组按钮）
+		await row.dblclick()
+		await expect(dock.locator('[aria-label="移到废纸篓"]')).toBeVisible()
+		await page.keyboard.press("Escape")
+		await expect(calendar).toBeDisabled()
+		await expect(move).toBeDisabled()
+	})
+
 	test("TASK-02b 单击聚焦不选中不展开，⌘点击仍多选", async ({ page }) => {
 		await gotoApp(page)
 		const first = await createTask(page, "E2E-单击行A")

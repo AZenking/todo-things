@@ -12,18 +12,23 @@ export function PlannedDatePicker({
   open,
   onOpenChange,
   trigger,
+  applyIds,
 }: {
   task: Task
   open: boolean
   onOpenChange: (open: boolean) => void
   trigger: ReactElement
+  /** Multi-select (dock): apply the choice to every selected id via batchSchedule. */
+  applyIds?: string[]
 }) {
   const today = useAppStore((state) => state.today)
   const scheduleTask = useAppStore((state) => state.scheduleTask)
+  const batchSchedule = useAppStore((state) => state.batchSchedule)
   const tomorrow = addDaysKey(today, 1)
 
   const apply = (choice: Parameters<typeof scheduleTask>[1], date?: string) => {
-    scheduleTask(task.id, choice, date)
+    if (applyIds && applyIds.length > 1) batchSchedule(choice, date, applyIds)
+    else scheduleTask(task.id, choice, date)
     onOpenChange(false)
   }
 
