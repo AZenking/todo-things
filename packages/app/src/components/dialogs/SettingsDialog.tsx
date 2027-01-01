@@ -33,8 +33,17 @@ const ROW_CLASS = "flex min-h-11 items-center justify-between gap-2 rounded-md p
 const BUTTON_CLASS =
   "inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line px-2.5 text-[13px] text-ink outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
 
-/** Settings dialog (phases 3+5): theme, sidebar, calendar/reminders, notifications, data. */
+/**
+ * Settings dialog (phases 3+5): theme, sidebar, calendar/reminders, notifications, data.
+ * Desktop-only content is gated two ways: by platform capability when the feature cannot
+ * exist on the Web (system calendar and the URL scheme — hidden on desktop browsers too;
+ * the 提醒事项 section stays with its "desktop only" note, 主人裁定 2027-01-01), and by
+ * width when the content is merely unusable on a phone (keyboard shortcuts, the Quick
+ * Entry shortcut row: hidden below `md`, kept on iPad and desktop).
+ */
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const platform = usePlatform()
+  const calendarSupported = platform.kind === "desktop" && !!platform.listCalendarEvents
   const themePreference = useAppStore((state) => state.themePreference)
   const setThemePreference = useAppStore((state) => state.setThemePreference)
   const uiPrefs = useAppStore((state) => state.uiPrefs)
@@ -117,21 +126,27 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             />
           </label>
 
-          <label className={cn(ROW_CLASS, "cursor-pointer")}>
-            <span className="text-[14px]">显示系统日历事件</span>
-            <input
-              type="checkbox"
-              aria-label="显示系统日历事件"
-              checked={uiPrefs.showCalendarEvents}
-              onChange={(event) => setUiPrefs({ showCalendarEvents: event.target.checked })}
-              className="size-4 accent-[var(--accent)]"
-            />
-          </label>
-          <div className="text-[12px] leading-4 text-hint">
-            在今天/计划视图只读展示系统日历事件（不参与任务计数）。
-          </div>
+          {calendarSupported && (
+            <>
+              <label className={cn(ROW_CLASS, "cursor-pointer")}>
+                <span className="text-[14px]">显示系统日历事件</span>
+                <input
+                  type="checkbox"
+                  aria-label="显示系统日历事件"
+                  checked={uiPrefs.showCalendarEvents}
+                  onChange={(event) => setUiPrefs({ showCalendarEvents: event.target.checked })}
+                  className="size-4 accent-[var(--accent)]"
+                />
+              </label>
+              <div className="text-[12px] leading-4 text-hint">
+                在今天/计划视图只读展示系统日历事件（不参与任务计数）。
+              </div>
+            </>
+          )}
 
-          <QuickEntryRow />
+          <div className="hidden md:block">
+            <QuickEntryRow />
+          </div>
 
           <div className={SECTION_LABEL}>提醒事项</div>
           <RemindersImportRow />
@@ -158,28 +173,34 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             </button>
           </div>
 
-          <div className={SECTION_LABEL}>
-            <Keyboard className="mr-1 inline size-3.5 align-[-2px]" strokeWidth={1.8} />
-            键盘快捷键
+          <div className="hidden md:block">
+            <div className={SECTION_LABEL}>
+              <Keyboard className="mr-1 inline size-3.5 align-[-2px]" strokeWidth={1.8} />
+              键盘快捷键
+            </div>
+            <dl className="flex flex-col gap-0.5 px-1">
+              {SHORTCUTS.map((shortcut) => (
+                <div key={shortcut.keys} className="flex items-baseline justify-between gap-2 text-[13px]">
+                  <dt className="rounded bg-hover px-1.5 py-0.5 font-mono text-[12px] text-ink">{shortcut.keys}</dt>
+                  <dd className="text-muted">{shortcut.action}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <dl className="flex flex-col gap-0.5 px-1">
-            {SHORTCUTS.map((shortcut) => (
-              <div key={shortcut.keys} className="flex items-baseline justify-between gap-2 text-[13px]">
-                <dt className="rounded bg-hover px-1.5 py-0.5 font-mono text-[12px] text-ink">{shortcut.keys}</dt>
-                <dd className="text-muted">{shortcut.action}</dd>
-              </div>
-            ))}
-          </dl>
 
-          <div className={SECTION_LABEL}>
-            <Link2 className="mr-1 inline size-3.5 align-[-2px]" strokeWidth={1.8} />
-            URL scheme（桌面）
-          </div>
-          <div className="px-1 text-[13px] leading-5 text-muted">
-            从其他应用调用：<code className="rounded bg-hover px-1 py-0.5 text-[12px]">todo-things://add?title=标题&notes=备注</code>
-            {" "}写入收件箱；<code className="rounded bg-hover px-1 py-0.5 text-[12px]">todo-things://show?view=today</code>
-            {" "}切换视图（today/inbox/upcoming/anytime/someday/logbook）。仅支持 http(s) 语义的安全参数解析，未知参数会被忽略。
-          </div>
+          {platform.kind === "desktop" && (
+            <>
+              <div className={SECTION_LABEL}>
+                <Link2 className="mr-1 inline size-3.5 align-[-2px]" strokeWidth={1.8} />
+                URL scheme（桌面）
+              </div>
+              <div className="px-1 text-[13px] leading-5 text-muted">
+                从其他应用调用：<code className="rounded bg-hover px-1 py-0.5 text-[12px]">todo-things://add?title=标题&notes=备注</code>
+                {" "}写入收件箱；<code className="rounded bg-hover px-1 py-0.5 text-[12px]">todo-things://show?view=today</code>
+                {" "}切换视图（today/inbox/upcoming/anytime/someday/logbook）。仅支持 http(s) 语义的安全参数解析，未知参数会被忽略。
+              </div>
+            </>
+          )}
 
           <div className={SECTION_LABEL}>
             <Info className="mr-1 inline size-3.5 align-[-2px]" strokeWidth={1.8} />

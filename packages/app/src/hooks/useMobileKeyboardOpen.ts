@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react"
+import { useIsMobile } from "@/hooks/useMediaQuery"
 
 /** True on narrow screens when an input is focused or the visual viewport shrinks (soft keyboard). */
 export function useMobileKeyboardOpen(): boolean {
+  const isMobile = useIsMobile()
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   useEffect(() => {
+    if (!isMobile) {
+      setKeyboardOpen(false)
+      return
+    }
     const viewport = window.visualViewport
     const update = () => {
-      if (window.innerWidth >= 768) {
-        setKeyboardOpen(false)
-        return
-      }
       const focused = document.activeElement
       const typing =
         focused instanceof HTMLElement &&
@@ -29,6 +31,6 @@ export function useMobileKeyboardOpen(): boolean {
       document.removeEventListener("focusout", onFocusOut)
       window.removeEventListener("resize", update)
     }
-  }, [])
-  return keyboardOpen
+  }, [isMobile])
+  return isMobile && keyboardOpen
 }

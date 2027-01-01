@@ -1136,6 +1136,22 @@ describe("repetition and reminders", () => {
     expect(h.store.getState().activeTaskId).toBeNull()
   })
 
+  it("newTask drops the active row so the draft is the only highlight (主人裁定 2027-01-01)", async () => {
+    h = createHarness({ tasks: [makeTask({ id: "n1", title: "单击聚焦的行" }), makeTask({ id: "n2", title: "另一行" })] })
+    await h.store.getState().initialize()
+    h.store.getState().setActiveTask("n1")
+    expect(h.store.getState().activeTaskId).toBe("n1")
+    expect(h.store.getState().newTask()).toBe(true)
+    // 草稿成为唯一高亮：上一行的 activeTaskId 被清掉，草稿本身不是活动任务
+    expect(h.store.getState().activeTaskId).toBeNull()
+    expect(h.store.getState().editingId).toBe(h.store.getState().draft?.id)
+    // 再次聚焦其他行后新建同样清除
+    h.store.getState().closeEditor()
+    h.store.getState().setActiveTask("n2")
+    expect(h.store.getState().newTask()).toBe(true)
+    expect(h.store.getState().activeTaskId).toBeNull()
+  })
+
   it("a deadline never moves an inbox task out of the inbox (主人裁定 2026-12-31)", async () => {
     h = createHarness({ tasks: [makeTask({ id: "d1", title: "收件箱加截止" })] })
     await h.store.getState().initialize()

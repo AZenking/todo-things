@@ -76,6 +76,11 @@ export function useNewTaskDrag({
   const gesture = useRef<Gesture | null>(null)
   const frame = useRef<number | null>(null)
   const suppressClick = useRef(false)
+  // The "+" acts on a click only when the press behind it began on the "+" itself. A tap
+  // that ends multi-select or dismisses a modal un-hides the button under the finger
+  // before the browser dispatches the click, and Chromium delivers that click to the
+  // button: a ghost click that would otherwise create a task.
+  const pressBeganOnButton = useRef(false)
   /** Latest hit, for code running outside the React render (the auto-scroll loop). */
   const hitRef = useRef<Pick<NewTaskDragState, "target" | "overInbox">>({ target: null, overInbox: false })
   const storeApi = useAppStoreApi()
@@ -202,15 +207,21 @@ export function useNewTaskDrag({
     const onCancel = (event: PointerEvent) => {
       if (gesture.current?.pointerId === event.pointerId) finish(null)
     }
+    const onAnyPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      pressBeganOnButton.current = target instanceof Node && button.current?.contains(target) === true
+    }
     window.addEventListener("pointermove", onMove)
     window.addEventListener("pointerup", onUp)
     window.addEventListener("pointercancel", onCancel)
+    window.addEventListener("pointerdown", onAnyPointerDown, true)
     return () => {
       window.removeEventListener("pointermove", onMove)
       window.removeEventListener("pointerup", onUp)
       window.removeEventListener("pointercancel", onCancel)
+      window.removeEventListener("pointerdown", onAnyPointerDown, true)
     }
-  }, [finish, track])
+  }, [button, finish, track])
 
   // Auto-scroll: runs while the finger rests in the edge band of the scroller, and
   // re-runs the hit test as rows slide under the pointer.
@@ -257,8 +268,10 @@ export function useNewTaskDrag({
     }
   }
 
-  /** True when the click is the trailing one of a drag and must not create a task. */
+  /** True when the click must not create a task: a drag's trailing one, or a ghost. */
   const handleClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    // Keyboard activation (detail 0) has no pointer press behind it and stays allowed.
+    if (event.detail !== 0 && !pressBeganOnButton.current) return true
     if (!suppressClick.current) return false
     suppressClick.current = false
     event.preventDefault()

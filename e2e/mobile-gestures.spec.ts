@@ -1,50 +1,26 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import { createTask, gotoApp } from "./helpers"
+import {
+	PHONE,
+	freshInbox,
+	openPhoneView,
+	phonePlus as plus,
+	phoneRow as row,
+	phoneRows as rows,
+	rowCenter,
+	tapNewTask,
+	titleInput,
+} from "./phone"
 import { center, hold, line, swipe, touchSequence, type Point } from "./touch"
 
 /**
  * 手机手势（Things iPhone 官方手势文档 https://culturedcode.com/things/support/articles/2803582 ，
  * 文档依据，未真机实测）。视口 390×844 + 触控；手势走 CDP 真实触控序列（e2e/touch.ts）。
  */
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+test.use(PHONE)
 
-const plus = (page: Page) => page.locator("[data-floating-new-button]")
-const rows = (page: Page) => page.locator("[data-task-row]")
-const row = (page: Page, title: string) => rows(page).filter({ hasText: title }).first()
 const searchBar = (page: Page) => page.getByTestId("selection-bar")
 const searchInput = (page: Page) => page.getByPlaceholder("搜索任务、项目或标签…")
-const titleInput = (page: Page) => page.getByLabel("任务标题")
-
-type ViewKey = "inbox" | "today" | "upcoming" | "anytime" | "someday"
-
-/** Phone navigation: 列表 → bottom sheet → view. */
-async function openView(page: Page, key: ViewKey) {
-	await page.getByRole("button", { name: "列表", exact: true }).tap()
-	const dialog = page.locator("[role='dialog']")
-	await expect(dialog).toBeVisible()
-	await dialog.locator(`[data-view='${key}']`).tap()
-	await expect(dialog).toBeHidden()
-}
-
-/** Tap the floating "+", type a title, Enter — the way a phone user creates a task. */
-async function tapNewTask(page: Page, title: string) {
-	await plus(page).tap()
-	await expect(titleInput(page)).toBeVisible()
-	await titleInput(page).fill(title)
-	await titleInput(page).press("Enter")
-	await expect(row(page, title)).toBeVisible()
-	await expect(plus(page)).toBeVisible()
-}
-
-async function freshInbox(page: Page, ...titles: string[]) {
-	await gotoApp(page)
-	await openView(page, "inbox")
-	for (const title of titles) await tapNewTask(page, title)
-}
-
-async function rowCenter(page: Page, title: string): Promise<Point> {
-	return center(await row(page, title).boundingBox())
-}
 
 async function relativeOrder(page: Page, titles: string[]): Promise<string[]> {
 	const all = (await rows(page).allTextContents()).join("\n")
@@ -165,7 +141,7 @@ test.describe("MG 手机手势 · 何时", () => {
 		await expect(sheet).toBeHidden()
 		// Scheduled → leaves the Inbox, shows up under 计划 (Upcoming).
 		await expect(row(page, "MG-何时")).toBeHidden()
-		await openView(page, "upcoming")
+		await openPhoneView(page, "upcoming")
 		await expect(row(page, "MG-何时")).toBeVisible()
 	})
 
@@ -281,7 +257,7 @@ test.describe("MG 手机手势 · 可拖动的 +", () => {
 		await expect(plus(page)).toBeVisible()
 		await page.waitForTimeout(400) // 等待 IndexedDB 落盘（同 TASK-01 约定）
 		await page.reload()
-		await openView(page, "inbox")
+		await openPhoneView(page, "inbox")
 		expect(await relativeOrder(page, ["MG-壹", "MG-插入", "MG-贰", "MG-叁"])).toEqual([
 			"MG-壹",
 			"MG-插入",
@@ -313,9 +289,9 @@ test.describe("MG 手机手势 · 可拖动的 +", () => {
 		await titleInput(page).fill("MG-直达收件箱")
 		await titleInput(page).press("Enter")
 		await expect(row(page, "MG-直达收件箱")).toBeVisible()
-		await openView(page, "today")
+		await openPhoneView(page, "today")
 		await expect(row(page, "MG-直达收件箱")).toBeHidden()
-		await openView(page, "inbox")
+		await openPhoneView(page, "inbox")
 		await expect(row(page, "MG-直达收件箱")).toBeVisible()
 	})
 
