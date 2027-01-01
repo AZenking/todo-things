@@ -152,7 +152,7 @@ function SortableChecklistRow({
         onClick={(event) => event.stopPropagation()}
         className={cn(
           iconButton,
-          "cursor-grab touch-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100",
+          "cursor-grab touch-none active:cursor-grabbing md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:no-hover:opacity-100",
         )}
       >
         <GripVertical className="size-4 md:size-[14px]" />
@@ -163,7 +163,7 @@ function SortableChecklistRow({
         title="上移"
         disabled={canMoveUp}
         onClick={() => onMove(item.id, -1)}
-        className={cn(iconButton, "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100")}
+        className={cn(iconButton, "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:no-hover:opacity-100")}
       >
         <ArrowUp className="size-4 md:size-[14px]" strokeWidth={1.8} />
       </button>
@@ -173,7 +173,7 @@ function SortableChecklistRow({
           title="下移"
           disabled={canMoveDown}
           onClick={() => onMove(item.id, 1)}
-          className={cn(iconButton, "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100")}
+          className={cn(iconButton, "md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:no-hover:opacity-100")}
         >
           <ArrowDown className="size-4 md:size-[14px]" strokeWidth={1.8} />
         </button>
@@ -184,7 +184,7 @@ function SortableChecklistRow({
         onClick={() => removeChecklistItem(taskId, item.id)}
         className={cn(
           iconButton,
-          "hover:text-danger md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100",
+          "hover:text-danger md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:no-hover:opacity-100",
         )}
       >
         <X className="size-[14px]" strokeWidth={1.8} />

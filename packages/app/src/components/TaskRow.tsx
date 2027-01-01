@@ -109,6 +109,11 @@ export function TaskRow({
 
   // Left swipe → multi-select (append); right swipe → the When sheet for open tasks.
   const [whenOpen, setWhenOpen] = useState(false)
+  // The When sheet exists at phone width only (it is unrendered otherwise); leaving that
+  // width closes it so it does not pop back on the next return.
+  useEffect(() => {
+    if (!swipeEnabled) setWhenOpen(false)
+  }, [swipeEnabled])
   const swipe = useTaskRowSwipe(
     (direction) => !!swipeEnabled && (direction === "left" || isOpenTask),
     (direction) => {

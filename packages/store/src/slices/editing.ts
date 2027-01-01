@@ -260,11 +260,14 @@ export function createEditingActions(
         previousStatus: null,
         order: maxOrder + 1,
       }
+      // The draft is the one highlighted row from now on: drop the previous active row
+      // (主人裁定 2027-01-01, "+" after a single click must not leave two highlights).
       ctx.set({
         draft,
         draftPlacement: options.placement ?? null,
         editingId: draft.id,
         selectedId: draft.id,
+        activeTaskId: null,
         editorError: null,
       })
       return true

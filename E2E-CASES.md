@@ -6,7 +6,7 @@
 >
 > 自动化映射指向 `e2e/*.spec.ts`（Playwright，`pnpm test:e2e`）。标注「手动」的用例需要真机 Things 3 人工执行；标注 `test.fixme` 的因当前 app 缺口或合成事件限制暂不跑。
 >
-> **E2E 运行结果（20261230）**：`pnpm test:e2e` → **28 passed / 6 skipped(fixme，均有原因注记) / 0 failed**（Chromium headless，vite preview，每用例独立 IndexedDB）。同日 fixer worker 依据本清单修复 GAP-01/02/03/04/09 后全量复跑仍绿。
+> **E2E 运行结果（20270101 rev 2，主人裁定后复跑）**：`pnpm test:e2e` → **74 passed / 6 skipped(fixme，既有，均有原因注记) / 0 failed**（Chromium headless，vite preview，每用例独立 IndexedDB；含 MG 13 条、MF 25 条）。历次：20261230 28 passed → 20261231 49 passed → 20270101 74 passed（首版与 rev 2 条数相同）；skipped 始终是既有 6 条 fixme。
 
 ## 环境与数据安全说明
 
@@ -80,7 +80,7 @@
 ### TASK-02 标题编辑
 - 前置条件：存在任务。
 - 步骤：双击任务行（或聚焦后按 Return）展开编辑卡，键入修改标题，Return 提交。
-- 变更（主人决定 2026-12-31）：任务行展开交互改为**双击展开**——单击行设置**活动任务**（activeTaskId，显式持久）并显示高亮（bg-hover；键盘 ↑↓ 同步 activeTaskId；多选选中态独立、不因此置位；不展开编辑器、不改完成状态）；双击/键盘 Enter/触屏双击(two quick taps) 展开；⌘/Shift 单击仍为多选；长按/右键菜单不变；拖拽 4px 阈值内不误触；编辑器打开时单击其他行/空白关闭当前编辑器。活动任务不随 DOM 焦点丢失（dock/picker 操作后高亮与目标保持），仅点空白、应用层 Esc、切换视图或点击其他行（转移）时清除/切换。自动化：`e2e/navigation.spec.ts::TASK-02b 单击聚焦`。
+- 变更（主人决定 2026-12-31）：任务行展开交互改为**双击展开**——单击行设置**活动任务**（activeTaskId，显式持久）并显示高亮（bg-hover；键盘 ↑↓ 同步 activeTaskId；多选选中态独立、不因此置位；不展开编辑器、不改完成状态）；双击/键盘 Enter 展开；⌘/Shift 单击仍为多选；长按/右键菜单不变；拖拽 4px 阈值内不误触；编辑器打开时单击其他行/空白关闭当前编辑器。活动任务不随 DOM 焦点丢失（dock/picker 操作后高亮与目标保持），仅点空白、应用层 Esc、切换视图或点击其他行（转移）时清除/切换。触屏：单击只聚焦高亮，350ms 且 40px 内第二次轻点才展开（双击展开，主人裁定 2027-01-01，见 §14 MF-01）。自动化：`e2e/navigation.spec.ts::TASK-02b 单击聚焦`、`e2e/mobile-fixes.spec.ts::MF-01`。
 - Things 3 实测：Return 后任务行内展开编辑卡（标题+备注+标签/清单/时间/截止图标）；在标题末尾追加输入生效（实测「E2E-清单任务」→「E2E-清单任务E2E-清单任务改」）；编辑态 ⌘A 全选后键入可整体替换（实测恢复原名成功）；Return 提交，Escape 退出未提交修改会回退。
 - 预期：标题可编辑，⌘A 全选替换，Esc 取消未提交修改。
 - 对齐状态：✅（当前 app 原地编辑 + Esc 取消 + 自动保存语义一致；展开交互为自有设计：双击展开）。
@@ -388,7 +388,7 @@
 
 > 依据（唯一口径）：Things 官方手势文档 <https://culturedcode.com/things/support/articles/2803582>。本机没有 iPhone 版 Things 可实测，本节每一条都是 **文档依据，未真机实测**。只对齐操作逻辑，不做外观偏好改动；只实现文档列出的四项，桌面（鼠标、键盘）行为不变。
 >
-> 生效范围：视口 < 768px 且触控输入（`useIsMobile` + `pointerType === "touch"`）。实现：`packages/app/src/hooks/useTaskRowSwipe.ts`、`usePullToSearch.ts`、`useNewTaskDrag.ts`；组件 `packages/app/src/components/mobile/`（`FloatingNewButton`、`MobileNewTaskDrag`、`NewTaskDropContext`、`MobileToolbar`、`MobileNavDialog`）；store `newTask({ inbox, placement })` + `draftPlacement` + `swipeSelect`，`packages/core/src/views.ts::placeDraft`。
+> 生效范围：视口 < 48rem（`useIsMobile` = `(width < 48rem)`，与 Tailwind `md` 断点同一 media query，2027-01-01 起不再用 768px）且触控输入（`pointerType === "touch"`）。实现：`packages/app/src/hooks/useTaskRowSwipe.ts`、`usePullToSearch.ts`、`useNewTaskDrag.ts`；组件 `packages/app/src/components/mobile/`（`FloatingNewButton`、`MobileNewTaskDrag`、`NewTaskDropContext`、`MobileToolbar`、`MobileNavDialog`）；store `newTask({ inbox, placement })` + `draftPlacement` + `swipeSelect`，`packages/core/src/views.ts::placeDraft`。
 >
 > 自动化：`e2e/mobile-gestures.spec.ts`，390×844 视口 + `hasTouch`/`isMobile`，手势用 CDP 真实触控序列（`e2e/touch.ts`：`Input.dispatchTouchEvent`，会经过浏览器的 touch-action、被动监听与 pointercancel，不是合成 pointer 事件）。单测：`packages/store/test/appStore.test.ts`「mobile gestures」6 条、`packages/core/test/views.test.ts`「placeDraft」2 条。
 >
@@ -472,11 +472,76 @@
 ### 未验证项与已知限制（手机手势）
 - **真机触控未验证**：Playwright 的触控是 Chromium CDP 合成序列，能覆盖 touch-action、被动监听、preventDefault、pointercancel 与原生滚动，但不能复现：iOS Safari 的橡皮筋回弹与边缘滑动返回、系统手势打断、Android 各厂商浏览器的触控阈值差异、触感反馈。需要在 iPhone PWA（主屏幕安装）上逐条走查 MG-01～MG-13。
 - 阈值（10px 判向、64px 提交、80px 下拉、8px 起拖、64px 自动滚动边缘）为自定初值，未经真机调校。
-- 多选进入后仍可拖动「+」；「收件箱」目标层级高于 SelectionBar，不遮挡。
+- 多选期间仍显示、仍可拖动「+」；手机宽度的操作条抬高到「+」上方（`bottom-[calc(80px+env(safe-area-inset-bottom))]`，390×844 实测间距 12px，2027-01-01 改），两者不重叠——主人裁定 2027-01-01，见 §14 MF-10。拖动中「收件箱」目标层级高于 SelectionBar 的规则不变。
 - 标签筛选激活的列表不作为「+」落点（与拖拽排序在筛选时禁用一致）；空列表（无 TaskList 渲染）没有插入线，拖到空列表松手不新建，需点击「+」。
 - 右滑只对开放任务生效；左滑选择对所有行生效（与 ⌘点选范围一致）。
 - 「随时」视图分组默认只显示前 3 条：落在折叠组末尾的新任务会在草稿态自动展开该组（既有 `editingId` 展开逻辑）。
 - MG-04 长按菜单的关闭、MG-13 拖拽落点排序的落点规则沿用既有实现，本节未改动。
+
+---
+
+## 14. 手机端走查修复（MF，2027-01-01）
+
+> 来源：手机端（390×844 触控、844×390 平板横屏触控、1280×800 桌面）走查发现的 8 条问题和 3 个接缝。原则：**一个页面**——布局按视口宽度分（`useIsMobile` 与 Tailwind `md` 同为 `width < 48rem`），点按和手势按输入方式分（只看 `pointerType`），悬停能力只由 CSS `(hover: none)` 判断（`packages/ui/src/styles/theme.css` 的 `@custom-variant no-hover`）。桌面（鼠标、键盘）行为与外观不变。
+>
+> 依据等级：**文档依据** = Things 官方手势文档 <https://culturedcode.com/things/support/articles/2803582/> 或 Apple HIG 明文；**推断** = 无 Things 实测依据，按任务书或通用交互规则取舍；全部 **未真机实测**（Playwright 触控为 Chromium CDP 合成序列）。
+>
+> 自动化：`e2e/mobile-fixes.spec.ts`（25 条；手机用例的公共助手在 `e2e/phone.ts`）。Playwright 的 `hasTouch: true` 即让 `(hover: none)` 成立，无需 CDP `Emulation.setEmulatedMedia`（实测该 CDP 对 `hover`/`pointer` 特性不生效）。
+>
+> **运行结果（20270101 rev 2，主人裁定后）**：MF 25 条逐条单跑全过；全套 `pnpm test:e2e` 74 passed / 6 skipped(fixme，既有) / 0 failed；`pnpm typecheck` 10/10、`pnpm test` 15 任务 235 passed（store 89，含新增 1 条）、`pnpm build` 10/10。
+>
+> **主人裁定（2027-01-01，事项 518）**：首版里五处没有 Things 实测依据的取舍全部改回原行为——① 触摸单击只聚焦高亮、双击展开；② 多选时「+」常显；③ 操作条保留快捷「取消」、无「退出」；④ 手机顶栏保留主题按钮；⑤ Web 和手机保留「提醒事项」说明。下文各条依据一栏逐条写明；T2 无悬停常显、T4 模态层隐藏「+」、T5 的快捷键按宽度隐藏与系统日历/URL scheme 按平台隐藏、T6、T8、T9 及「何时」面板修复、`useNewTaskDrag` 幽灵 click 守卫保持不变。
+
+### 触摸单击聚焦、双击展开（T1）
+- **MF-01 触摸单击只聚焦高亮不展开；双击窗口内第二次轻点展开编辑器**。`TaskRow` 触摸分支保持 a7d89f9 行为：单击 `focusRow`（聚焦 + activeTaskId 高亮），350ms 且 40px 内第二次轻点才 `openEditor`（仅开放任务且 `editingId !== task.id`）；多选状态下轻点仍是切换选中。依据：主人裁定 2027-01-01（首版「轻点直接打开」改回；Things 手势文档不涉及轻点打开），未真机实测。
+- **MF-02 已打开的编辑器再点标题不收起**。依据：保持现状（a7d89f9 行为）。
+- **MF-03 间隔超过双击窗口的两次轻点不展开**。400ms 后的第二次轻点只再聚焦一次，无编辑器、菜单、面板。依据：主人裁定 2027-01-01，未真机实测。
+- **MF-04 左滑、右滑、长按、长按拖动结束都不打开编辑器**。手势后的尾随 click 被 `pressMoved`/`suppressClickRef` 抑制。依据：文档依据（手势定义）+ 推断（抑制尾随点击），未实测。
+- **MF-05 多选下轻点切换选中，不打开编辑器**。依据：文档依据（「Swipe or tap a few more to select them, too」），未实测。
+- **MF-06 非开放任务轻点不展开**。日志簿/废纸篓行保持「只聚焦」。依据：推断，未实测。
+- **MF-07 触摸单击任务行出现高亮，再点 + 新建：屏幕只有草稿一处高亮**。走查问题 5：单击置 activeTaskId 后点「+」，上一行高亮与草稿并存。根因在 store——`newTask` 没清 `activeTaskId`；修为 `packages/store/src/slices/editing.ts::newTask` 设置 `editingId: draft.id` 的同一次 `ctx.set` 里同时 `activeTaskId: null`（单测 `packages/store/test/appStore.test.ts`「newTask drops the active row…」；E2E 去掉这一行即失败，已验证）。依据：主人裁定 2027-01-01。
+
+### 无悬停设备常显悬停按钮（T2）
+- **MF-08 平板横屏触控：分组 ⋯ 与检查项按钮常显**（844×390，先断言 `matchMedia("(hover: none)")` 成立）。分组 ⋯（`HeadingMenu`）与编辑器检查项四个按钮（`TaskEditor`：拖动/上移/下移/移除）加 `no-hover:opacity-100` / `md:no-hover:opacity-100`；禁用项（首项上移、末项下移）仍按 `disabled:opacity-0` 隐藏，与手机宽度一致。依据：推断，未实测。
+- **MF-09 桌面鼠标：分组 ⋯ 与检查项按钮仍是悬停或键盘聚焦才显示**（1280×800：默认 opacity 0 → hover 1 → 移开 0 → Shift+Tab 聚焦 1）。依据：推断，未实测。
+- 全仓「悬停才出现」清单：① `HeadingMenu` ⋯ → 已处理；② `TaskEditor` 检查项四按钮 → 已处理；③ `SidebarNav` 领域行的子项目计数（`opacity-0 group-hover/area:opacity-70 md:opacity-70`）→ 信息展示、非功能入口，桌面（md）常显，手机抽屉里触控不可见，未改，待主人确认；④ `TaskEditor` `iconButton` 的 `disabled:opacity-0` → 状态而非悬停，不适用；⑤ `ui/calendar.tsx` 非当月日的 `invisible` → 非控件，不适用；⑥ Tooltip → 说明性，不适用。
+
+### 多选时的悬浮 + 与操作条（T3）
+- **MF-10 多选时悬浮 + 仍显示且不被操作条遮挡；退出多选后仍在**。走查问题 2 前半：操作条 `bottom-[calc(56px+…)]` 与「+」顶部（距底 68px）重叠 12px。修为手机宽度 `bottom-[calc(80px+env(safe-area-inset-bottom))]`，桌面 `md:bottom-6` 不变。390×844 实测 `getBoundingClientRect`：操作条 bottom = 764、top = 714，「+」top = 776、bottom = 828，间距 12px（≥ 8px），「+」中心 `elementFromPoint` 命中「+」；1280×800 操作条距底 24px 不变。E2E 断言 `bar.bottom <= plus.top - 8`。`FloatingNewButton` 不再按多选隐藏；`useNewTaskDrag` 的幽灵 click 守卫保留（只接受按下点在「+」上的 click，键盘激活除外——模态层关闭时「+」会重新挂载到手下方）。依据：主人裁定 2027-01-01（多选时「+」常显；Things 手势文档只说多选用底部工具栏）。
+- **MF-11 手机操作条：完成/取消/删除/更多，没有「退出」，「更多」里没有「取消任务」**。`SelectionBar` 内容恢复 a7d89f9；快捷「取消」仍把所选任务标记为取消并给撤销提示。依据：主人裁定 2027-01-01（保留快捷「取消」、无「退出」）。
+- **MF-12 桌面操作条不变**：完成/取消/删除图标按钮，无「退出」文字按钮，「退出多选」仍在「更多」里，「更多」里无「取消任务」。依据：保持现状。
+
+### 模态遮罩打开时 + 不浮在其上（T4）
+- 查明：层级本身正确（「+」z-30 < 遮罩 z-95 < 内容 z-100，`elementsFromPoint` 在「+」位置只命中遮罩，不可点）；原因是「+」挂载在壳根、不在任何层里，遮罩为 30% 半透明，按钮透出来看起来像浮在上面。修法为通用规则：`useModalLayerOpen` 读 Radix 给 `<body>` 加的 `pointer-events: none` 锁（每个模态 Dialog/菜单打开期间都有、最后一个关闭时解除），为真时「+」不渲染。同时受影响并一并修好的层：`MobileNavDialog`、`SettingsDialog`、`SearchDialog`、`ConfirmDialog`、`MoveDialog`、`HeadingDialog`、`TagManagerDialog`、`ConvertDialog`、提醒事项导入对话框、`ResponsiveOverlay` 底部面板（何时/标签/截止/重复/提醒）、各模态菜单（长按菜单、分组 ⋯、列表选项、操作条「更多」、标签筛选「…」）。
+- **MF-13 抽屉打开时 + 不显示，点它原来的位置不新建，关闭后恢复**。依据：推断（通用模态规则），未实测。
+- **MF-14 搜索、设置、「何时」面板、长按菜单打开时 + 同样不显示**。依据：推断，未实测。
+
+### 手机设置页（T5）
+- **MF-15 手机设置页隐藏快捷键、快速入口、系统日历、URL scheme；「提醒事项」保留 Web 提示**。「键盘快捷键」「快速入口全局快捷键」两节按宽度隐藏（`hidden md:block`，iPad 与桌面保留）；「显示系统日历事件」按平台能力隐藏——Web 的 `listCalendarEvents` 返回 `unsupported`、`CalendarEventSection` 恒为 null，勾选无任何效果（桌面 Web 同样隐藏，Tauri 桌面保留）；「URL scheme（桌面）」一节按平台隐藏——只有 Tauri 桌面应用注册 `todo-things://`，桌面 Web 与手机都不显示（协调者实测补充）；「提醒事项」一节无条件渲染，Web 上显示「提醒事项导入为桌面功能（需要系统授权，只读）；Web/PWA 不提供。」（`RemindersImportDialog.tsx` 恢复 a7d89f9）。依据：主人裁定 2027-01-01（Web 和手机保留「提醒事项」说明）。
+
+### 触控目标与顶栏（T6–T7）
+- **MF-16 日志簿「重新打开」触控目标不小于 44×44**。390 宽实测 `getBoundingClientRect` = 44×44（类名 `size-11`），未改代码。依据：文档依据（Apple HIG 最小触控目标 44pt），未实测。
+- **MF-17 手机顶栏有「切换主题」且点击能切换主题；设置页主题三选一仍可用**。`MobileToolbar` 恢复 a7d89f9（保留主题按钮，整条 `md:hidden`，桌面不变）。依据：主人裁定 2027-01-01（手机顶栏保留主题按钮）。
+
+### 桌面 Web 设置页回归（T5）
+- **MF-18 桌面 Web 设置页**：快捷键节与快速入口说明保留，系统日历与 URL scheme 按平台隐藏，「提醒事项」一节可见并显示 Web 提示。依据：主人裁定 2027-01-01。
+
+### 宽度判据统一（T8）
+- **宽度判据统一（无独立用例，运行时脚本验证）**：`useIsMobile` 改为 `(width < 48rem)`，`useMobileKeyboardOpen` 复用它；全仓不再有 768/767/innerWidth。完整版 Chromium（`channel: "chromium"`，Preferences `webkit.webprefs.default_font_size = 20`）800×900 实测：修复前 `(max-width: 767px)`=false（JS 判桌面）而 `(width < 48rem)`=true（CSS 判手机，48rem=960px），JS/CSS 不一致；修复后 `(width < 48rem)`=true、`(min-width: 48rem)`=false 互补，悬浮「+」可见、桌面底栏与侧栏不可见，且左滑进入多选生效（JS 与 CSS 一致）。
+
+### 跨断点切换（T9）
+- **MF-19 390→1280 抽屉打开**：抽屉在桌面宽度仍可 Esc 关闭，无残留遮罩，body 无 `data-scroll-locked`/`pointer-events` 锁，桌面侧栏可切视图；回到 390 顶栏可用、抽屉可开关。1280→390 方向没有「抽屉打开」状态可测（桌面宽度没有入口）。
+- **MF-20 390→1280 「何时」底部面板打开**：走查发现手势打开的面板没有锚点，到桌面宽度被卸载但 `whenOpen` 仍为 true，回到 390 会重新弹出；修为 `TaskRow` 在 `swipeEnabled` 变假时关闭它。
+- **MF-21 390→1280 多选激活**：操作条从手机形态（完成/取消/删除/更多，带文字）换成桌面形态（同一组快捷动作的图标按钮），Esc 可关闭。
+- **MF-22 390→1280 任务编辑器打开**：换成桌面形态（无「收起」文字按钮，底栏可用），Esc 可关闭。
+- **MF-23 1280→390 日期面板打开**：桌面 Popover 变成底部面板（标题「安排日期」），Esc 可关闭。
+- **MF-24 1280→390 多选激活**：操作条换成手机形态（完成/取消/删除/更多，带文字，无「退出」），Esc 可关闭（鼠标环境没有触控的「点空白退出多选」）。
+- **MF-25 1280→390 任务编辑器打开**：换成手机形态，「收起」可关闭。
+- 以上七条依据：推断（回归用例），未实测；MF-20 为本次新发现并修复。
+
+### 未验证项
+- 真机 iOS Safari/Chrome Android：触摸双击展开（与系统双击缩放的关系、350ms/40px 窗口手感）、手势尾随点击抑制、`(hover: none)` 在 iPhone/iPad 上的匹配、软键盘与「+」隐藏的配合、多选时「+」与抬高后的操作条在刘海安全区（`safe-area-inset`）下的间距、跨断点（旋转）切换、触觉反馈。
+- 鼠标 + 触控混合设备（如触屏笔记本）上 `isTouchPress` 的切换。
 
 ---
 

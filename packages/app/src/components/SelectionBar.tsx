@@ -7,7 +7,8 @@ import { useAppStore } from "@/store"
 /**
  * Batch action bar (PRD R04 / INTERACTION §5): shows the selected count with
  * 完成/取消/删除 quick actions and a more menu for move/reschedule/tag/duplicate.
- * Sits above the bottom dock on desktop and full-width on mobile.
+ * Sits above the bottom dock on desktop; on the phone it floats above the "+" (whose
+ * top is 68px from the bottom edge) with a 12px gap, so the two never overlap.
  */
 export function SelectionBar() {
   const count = useAppStore((state) => state.selection.length)
@@ -39,7 +40,7 @@ export function SelectionBar() {
       data-selection-bar
       role="toolbar"
       aria-label="批量操作"
-      className="fixed inset-x-0 bottom-[calc(56px+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 md:bottom-6"
+      className="fixed inset-x-0 bottom-[calc(80px+env(safe-area-inset-bottom))] z-40 flex justify-center px-3 md:bottom-6"
     >
       <div className="flex max-w-full items-center gap-1 rounded-full border border-line bg-surface px-2 py-1.5 shadow-[0_6px_24px_rgb(27_39_58_/_18%)] dark:shadow-none">
         <span

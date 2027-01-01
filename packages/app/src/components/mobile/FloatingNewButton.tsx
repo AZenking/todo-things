@@ -2,12 +2,15 @@ import type { MouseEvent, PointerEvent, RefObject } from "react"
 import { Plus } from "lucide-react"
 import { cn, NavIcon } from "@todo-things/ui"
 import { useMobileKeyboardOpen } from "@/hooks/useMobileKeyboardOpen"
+import { useModalLayerOpen } from "@/hooks/useModalLayerOpen"
 import { useAppStore } from "@/store"
 
 /**
  * Mobile "+" (Things "Magic Plus"). Hidden where new tasks make no sense, while an
- * editor is open, or with the soft keyboard up. A tap creates a task in the current
- * view; the drag gesture (`useNewTaskDrag`) inserts one between rows or into the Inbox.
+ * editor is open, with the soft keyboard up, or under any modal layer (it sits beneath
+ * the translucent overlay otherwise and reads as floating on top). A tap creates a task
+ * in the current view; the drag gesture (`useNewTaskDrag`) inserts one between rows or
+ * into the Inbox.
  */
 export function FloatingNewButton({
   ref,
@@ -25,12 +28,13 @@ export function FloatingNewButton({
   const editingId = useAppStore((state) => state.editingId)
   const newTask = useAppStore((state) => state.newTask)
   const keyboardOpen = useMobileKeyboardOpen()
+  const modalLayerOpen = useModalLayerOpen()
   const hiddenView =
     view.type === "upcoming" ||
     view.type === "logbook" ||
     view.type === "trash" ||
     view.type === "tag"
-  if (hiddenView || editingId || keyboardOpen) return null
+  if (hiddenView || editingId || keyboardOpen || modalLayerOpen) return null
   return (
     <button
       ref={ref}

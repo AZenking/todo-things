@@ -1,5 +1,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Devices that cannot hover (phone, tablet): controls a desktop user reveals by hovering
+   stay visible. Hover capability is read from CSS only; width and touch never decide it. */
+@custom-variant no-hover (@media (hover: none));
+
 @theme inline {
   --font-sans: "Avenir Next", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
 
